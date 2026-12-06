@@ -16,7 +16,7 @@ import {
     sessionInfo,
 } from "./helpers.ts"
 
-describe("built OpenCode 2.3.2 Promise plugin", () => {
+describe("built OpenCode Promise plugin", () => {
     it("loads and executes the command and context paths", async () => {
         const root = await mkdtemp(join(tmpdir(), "context-compress-2013-"))
         const previousConfig = process.env.XDG_CONFIG_HOME
