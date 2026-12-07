@@ -1483,7 +1483,7 @@ var FOLD_DOCUMENTATION_SUBAGENT = `2. Do not edit documentation: the session tha
 `;
 
 // lib/prompts/_codegen/fold-request.generated.ts
-var FOLD_REQUEST = `<system-reminder>
+var FOLD_REQUEST = `<system-update>
 CONTEXT FOLD REQUESTED
 {{reason}} It is due, not urgent, and not a change of task.
 
@@ -1505,7 +1505,7 @@ Summary: what a capable colleague needs to take over right now, in English, as s
 Leave out what instructions or documentation already say, history that no longer matters, and stale parts of an earlier summary. Never invent facts or completion.
 
 After the fold, continue active work from the summary without announcing it; leave finished or waiting work alone. If the call fails, report the error and do not retry.
-</system-reminder>
+</system-update>
 `;
 
 // lib/prompts/_codegen/compress.generated.ts
@@ -3116,5 +3116,5 @@ export {
   context_compress_default as default
 };
 
-//# debugId=07CC8EDD54BEF93764756E2164756E21
+//# debugId=10ED7B9AC233425364756E2164756E21
 //# sourceMappingURL=index.js.map

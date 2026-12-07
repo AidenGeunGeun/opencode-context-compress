@@ -1,7 +1,7 @@
 // AUTO-GENERATED FILE - DO NOT EDIT
 // Generated from fold-request.md by scripts/generate-prompts.ts
 // To modify, edit fold-request.md and run `npm run generate:prompts`
-export const FOLD_REQUEST = `<system-reminder>
+export const FOLD_REQUEST = `<system-update>
 CONTEXT FOLD REQUESTED
 {{reason}} It is due, not urgent, and not a change of task.
 
@@ -23,6 +23,6 @@ Summary: what a capable colleague needs to take over right now, in English, as s
 Leave out what instructions or documentation already say, history that no longer matters, and stale parts of an earlier summary. Never invent facts or completion.
 
 After the fold, continue active work from the summary without announcing it; leave finished or waiting work alone. If the call fails, report the error and do not retry.
-</system-reminder>
+</system-update>
 `;
 //# sourceMappingURL=fold-request.generated.js.map
