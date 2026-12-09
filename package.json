@@ -39,7 +39,7 @@
     ],
     "dependencies": {
         "@anthropic-ai/tokenizer": "^0.0.4",
-        "@opencode/plugin": "2.4.5",
+        "@opencode/plugin": "2.5.1",
         "js-tiktoken": "^1.0.21",
         "jsonc-parser": "^3.3.1",
         "ulid": "^3.0.2",
@@ -47,7 +47,7 @@
     },
     "devDependencies": {
         "@biomejs/biome": "2.5.15",
-        "@opencode/cli": "2.4.5",
+        "@opencode/cli": "2.5.1",
         "@types/node": "^24.19.2",
         "tsx": "^4.23.15",
         "typescript": "^7.0.2"

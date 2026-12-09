@@ -38,7 +38,7 @@ own summary.
 
 ## Install
 
-Requires OpenCode 2.4; the plugin is built against the `2.4.5` plugin API, and its fold request uses
+Requires OpenCode 2.4; the plugin is built against the `2.5.1` plugin API, and its fold request uses
 the `<system-update>` tag that the 2.4 system prompt names as harness instructions. OpenCode 1.x needs the
 0.5 line, pinned so it does not resolve to this release:
 `"plugin": ["@skybluejacket/opencode-context-compress@0.5.0"]`.
