@@ -80,7 +80,9 @@ Edits to `compress.jsonc` apply from the next request or `/compress` command, wi
 
 ## Use
 
-- `/compress manage [instruction]` asks the agent for a fold now; the instruction guides its summary.
+- `/compress manage [instruction]` asks the agent for a fold now; the instruction guides its summary. In a Gemini
+  session over `antigravity-acp` it sends agy's own `/compact` with detailed summary guidance instead, and no
+  automatic fold request is sent: agy keeps that conversation and compacts it itself.
 - `/compress off` stops automatic fold requests for this session, and `/compress on` resumes them; `/compress status`
   shows which applies. Pruning and `/compress manage` keep working. Without folds the session grows until it reaches
   the model's context limit, since native auto-compaction is off.

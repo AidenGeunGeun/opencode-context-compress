@@ -315,6 +315,31 @@ describe("fold request", () => {
         assert.equal(plugin.prompts.length, 1)
     })
 
+    it("leaves a Gemini session over agy to agy's own compaction", async () => {
+        const plugin = await start({
+            get: async () =>
+                sessionInfo({
+                    location: { directory: root },
+                    model: { providerID: "antigravity-acp", id: "gemini-4-neon" },
+                }),
+        })
+        await plugin.send({
+            type: "session.step.ended",
+            data: { sessionID: "gemini", assistantMessageID: "step-1", tokens: { input: 101_000 } },
+        })
+        assert.equal(
+            plugin.prompts.length,
+            0,
+            "an OpenCode fold request would do nothing in agy's conversation",
+        )
+
+        await plugin.command("gemini", "manage keep the kernel numbers")
+        assert.equal(plugin.prompts.length, 1)
+        const text = plugin.prompts[0]?.text ?? ""
+        assert.match(text, /^\/compact /, "agy runs its own compaction only for a leading /compact")
+        assert.match(text, /keep the kernel numbers$/)
+    })
+
     it("is not queued again while an earlier request is undelivered, which would fold twice", async () => {
         const plugin = await start()
         let step = 0

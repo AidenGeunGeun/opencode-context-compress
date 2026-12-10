@@ -2,6 +2,7 @@ import type { PluginConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import { type PluginClient } from "./sdk/client.js";
 import type { SessionState, SessionStateManager } from "./state/index.js";
+export declare const AGY_PROVIDER_ID = "antigravity-acp";
 /**
  * Sends the fold request when a step ends at the threshold, and again at every further REPEAT_TOKENS.
  * A fold or prune that shrinks the context lowers the level, which re-arms the request.

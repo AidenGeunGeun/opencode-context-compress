@@ -6,6 +6,9 @@ import { type PluginClient, promptSession } from "./sdk/client.js"
 import { isRecord } from "./shared-utils.js"
 import type { SessionState, SessionStateManager } from "./state/index.js"
 
+// Gemini over `agy acp` keeps its own conversation and compacts it itself, so an OpenCode fold does nothing there.
+export const AGY_PROVIDER_ID = "antigravity-acp"
+
 // An ignored request is repeated each time the context grows by this much past the threshold.
 const REPEAT_TOKENS = 100_000
 
@@ -67,6 +70,7 @@ export function createFoldRequestHandler(
             const session = await client.session.get({ sessionID })
             // A subagent's turn-ending message is what its parent receives; a fold now would replace it.
             if (session.parentID !== undefined && data.finish === "stop") return
+            if (session.model?.providerID === AGY_PROVIDER_ID) return
             const messageId = generateAutomaticPromptMessageId(
                 sessionID,
                 data.assistantMessageID,

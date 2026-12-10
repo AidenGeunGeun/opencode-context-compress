@@ -47,7 +47,10 @@ session still above the threshold. No repeat is queued while the previous reques
 because it would arrive after the fold and fold again. A session with a parent gets
 `fold-documentation-subagent.md` as its documentation step: the parent owns the documentation, so a
 subagent carries its findings in the summary instead of editing files. A subagent step that ends its
-turn gets no request, because that last message is the report its parent receives.
+turn gets no request, because that last message is the report its parent receives. A session on
+`antigravity-acp` gets no request either: agy holds that conversation, so an OpenCode fold changes
+nothing the model sees. Its `/compress manage` sends `/compact` plus `agy-compact.md`, which agy
+runs as its own compaction with that text as summary guidance.
 
 Sessions folded by releases before 2026-11-10 hold compressed blocks and management turns in their
 state. `lib/messages/compress-transform.ts`, `blocks.ts`, and `legacy-residue.ts` keep rendering

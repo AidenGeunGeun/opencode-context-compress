@@ -1473,10 +1473,16 @@ async function handleHelpCommand(ctx) {
   await sendIgnoredMessage(client, sessionId, message, logger);
 }
 
+// lib/fold-request.ts
+import { createHash as createHash2 } from "crypto";
+
 // lib/prompts/_codegen/fold-documentation.generated.ts
 var FOLD_DOCUMENTATION = `2. Update the project's documentation with the \`librarian\` and \`librarian-audit\` skills. Documentation is the long-lived memory; decisions, verified findings, and open questions that exist only in this conversation are lost unless it holds them. Skip this if it is current, the user asked for no edits, or you cannot write.
 `;
 
+// lib/prompts/_codegen/agy-compact.generated.ts
+var AGY_COMPACT = `/compact Write a detailed summary that lets a capable colleague take over right now without the earlier conversation: the user's goal and newest request, quoted where the wording matters; what the user decided or ruled out, apart from your own assumptions; what is done and verified (with evidence), in progress, failed or uncertain; running jobs, subagents and background commands by ID; the next action; exact paths, commands, identifiers and numbers. Never invent facts or completion. After compacting, reply only: Compacted.
+`;
 // lib/prompts/_codegen/fold-documentation-subagent.generated.ts
 var FOLD_DOCUMENTATION_SUBAGENT = `2. Do not edit documentation: the session that briefed you owns it, unless your brief made it your task. Put decisions, verified findings, and open questions under \`For the parent\` in the summary. Keep your brief's task, boundaries, and completion criteria there too, because the brief disappears with the fold.
    If your final report is already written, skip the fold and send that report again in full as your last message, because the parent receives only your last message.
@@ -1524,34 +1530,8 @@ function renderFoldRequest(reason, subagent) {
   return FOLD_REQUEST.trim().replace("{{reason}}", () => reason).replace("{{documentation}}", () => documentation.trim());
 }
 
-// lib/commands/manage.ts
-async function handleManageCommand(ctx) {
-  if (ctx.config.tools.compress.permission === "deny") {
-    await sendIgnoredMessage(ctx.client, ctx.sessionId, "The fold request was not sent because compress is denied. Enable the compress tool, then run `/compress manage` again.", ctx.logger);
-    return;
-  }
-  const instruction = ctx.arguments.trim().replace(/^manage\b/i, "").trim();
-  const session = await ctx.client.session.get({ sessionID: ctx.sessionId });
-  await promptSession(ctx.client, {
-    sessionId: ctx.sessionId,
-    parts: [
-      {
-        type: "text",
-        text: renderFoldRequest("The user ran `/compress manage`.", session.parentID !== undefined)
-      },
-      ...instruction ? [{ type: "text", text: `<user-message>
-${instruction}
-</user-message>` }] : []
-    ]
-  }).then(() => ctx.logger.info("Fold request sent", { sessionId: ctx.sessionId, source: "manual" }), async (error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    ctx.logger.error("Fold request failed", { sessionId: ctx.sessionId, error: message });
-    await sendIgnoredMessage(ctx.client, ctx.sessionId, `Could not send the fold request: ${message}`, ctx.logger);
-  });
-}
-
 // lib/fold-request.ts
-import { createHash as createHash2 } from "crypto";
+var AGY_PROVIDER_ID = "antigravity-acp";
 var REPEAT_TOKENS = 1e5;
 function createFoldRequestHandler(client, stateManager, logger, config, pending, acceptsSession) {
   const levels = new Map;
@@ -1591,6 +1571,8 @@ function createFoldRequestHandler(client, stateManager, logger, config, pending,
         return;
       const session = await client.session.get({ sessionID });
       if (session.parentID !== undefined && data.finish === "stop")
+        return;
+      if (session.model?.providerID === AGY_PROVIDER_ID)
         return;
       const messageId = generateAutomaticPromptMessageId(sessionID, data.assistantMessageID, event.created);
       const number = (value) => value.toLocaleString("en-US");
@@ -1636,6 +1618,34 @@ function generateAutomaticPromptMessageId(sessionId, triggerId, time) {
   const prefix = Array.from({ length: 6 }, (_, index) => Number(inverted >> BigInt(40 - 8 * index) & 0xffn).toString(16).padStart(2, "0")).join("");
   const identity = JSON.stringify(["automatic-compression", sessionId, triggerId]);
   return `msg_${prefix}${createHash2("sha256").update(identity).digest("hex").slice(0, 14)}`;
+}
+
+// lib/commands/manage.ts
+async function handleManageCommand(ctx) {
+  const instruction = ctx.arguments.trim().replace(/^manage\b/i, "").trim();
+  const session = await ctx.client.session.get({ sessionID: ctx.sessionId });
+  const agy = session.model?.providerID === AGY_PROVIDER_ID;
+  if (!agy && ctx.config.tools.compress.permission === "deny") {
+    await sendIgnoredMessage(ctx.client, ctx.sessionId, "The fold request was not sent because compress is denied. Enable the compress tool, then run `/compress manage` again.", ctx.logger);
+    return;
+  }
+  const parts = agy ? [{ type: "text", text: [AGY_COMPACT.trim(), instruction].filter(Boolean).join(" ") }] : [
+    {
+      type: "text",
+      text: renderFoldRequest("The user ran `/compress manage`.", session.parentID !== undefined)
+    },
+    ...instruction ? [{ type: "text", text: `<user-message>
+${instruction}
+</user-message>` }] : []
+  ];
+  await promptSession(ctx.client, { sessionId: ctx.sessionId, parts }).then(() => ctx.logger.info("Fold request sent", {
+    sessionId: ctx.sessionId,
+    source: agy ? "agy-compact" : "manual"
+  }), async (error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    ctx.logger.error("Fold request failed", { sessionId: ctx.sessionId, error: message });
+    await sendIgnoredMessage(ctx.client, ctx.sessionId, `Could not send the fold request: ${message}`, ctx.logger);
+  });
 }
 
 // lib/commands/threshold.ts
@@ -3116,5 +3126,5 @@ export {
   context_compress_default as default
 };
 
-//# debugId=10ED7B9AC233425364756E2164756E21
+//# debugId=63D2E2AD8761B4B164756E2164756E21
 //# sourceMappingURL=index.js.map

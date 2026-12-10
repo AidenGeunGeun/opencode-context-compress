@@ -1,5 +1,6 @@
 // Generated prompts (from .md files via scripts/generate-prompts.ts)
 import { FOLD_DOCUMENTATION } from "./_codegen/fold-documentation.generated.js";
+export { AGY_COMPACT } from "./_codegen/agy-compact.generated.js";
 import { FOLD_DOCUMENTATION_SUBAGENT } from "./_codegen/fold-documentation-subagent.generated.js";
 import { FOLD_REQUEST } from "./_codegen/fold-request.generated.js";
 export { COMPRESS } from "./_codegen/compress.generated.js";
