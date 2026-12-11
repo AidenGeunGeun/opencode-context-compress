@@ -1,5 +1,5 @@
 import type { PluginConfig } from "../config.js"
-import { AGY_PROVIDER_ID } from "../fold-request.js"
+import { isAgySession } from "../fold-request.js"
 import type { Logger } from "../logger.js"
 import { AGY_COMPACT, renderFoldRequest } from "../prompts/index.js"
 import { type PluginClient, promptSession } from "../sdk/client.js"
@@ -21,7 +21,7 @@ export async function handleManageCommand(ctx: {
         .replace(/^manage\b/i, "")
         .trim()
     const session = await ctx.client.session.get({ sessionID: ctx.sessionId })
-    const agy = session.model?.providerID === AGY_PROVIDER_ID
+    const agy = isAgySession(session)
     if (!agy && ctx.config.tools.compress.permission === "deny") {
         await sendIgnoredMessage(
             ctx.client,

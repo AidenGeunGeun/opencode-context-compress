@@ -376,6 +376,63 @@ Using global/default values`);
   return config;
 }
 
+// lib/fold-request.ts
+import { createHash } from "crypto";
+
+// lib/prompts/_codegen/fold-documentation.generated.ts
+var FOLD_DOCUMENTATION = `2. Update the project's documentation with the \`librarian\` and \`librarian-audit\` skills. Documentation is the long-lived memory; decisions, verified findings, and open questions that exist only in this conversation are lost unless it holds them. Skip this if it is current, the user asked for no edits, or you cannot write.
+`;
+
+// lib/prompts/_codegen/agy-compact.generated.ts
+var AGY_COMPACT = `/compact Write a detailed summary that lets a capable colleague take over right now without the earlier conversation: the user's goal and newest request, quoted where the wording matters; what the user decided or ruled out, apart from your own assumptions; what is done and verified (with evidence), in progress, failed or uncertain; running jobs, subagents and background commands by ID; the next action; exact paths, commands, identifiers and numbers. Never invent facts or completion. After compacting, reply only: Compacted.
+`;
+// lib/prompts/_codegen/fold-documentation-subagent.generated.ts
+var FOLD_DOCUMENTATION_SUBAGENT = `2. Do not edit documentation: the session that briefed you owns it, unless your brief made it your task. Put decisions, verified findings, and open questions under \`For the parent\` in the summary. Keep your brief's task, boundaries, and completion criteria there too, because the brief disappears with the fold.
+   If your final report is already written, skip the fold and send that report again in full as your last message, because the parent receives only your last message.
+`;
+
+// lib/prompts/_codegen/fold-request.generated.ts
+var FOLD_REQUEST = `<system-update>
+CONTEXT FOLD REQUESTED
+{{reason}} It is due, not urgent, and not a change of task.
+
+A fold replaces this whole conversation with one summary that you write. Nothing else stays visible. Project instructions (AGENTS.md, skills) load fresh afterwards; files and running jobs are untouched.
+
+If a \`<user-message>\` block follows, it is the user's guidance for this fold.
+
+In order:
+1. Reach a clean stopping point: finish and verify the current step, leave nothing half-done, start no new large work.
+{{documentation}}
+3. Call \`compress\` once with the summary before this turn ends. Until you do, this request repeats and the context keeps growing.
+
+Summary: what a capable colleague needs to take over right now, in English, as short as the live state allows.
+- Request: the user's goal and newest request, quoted where the wording matters.
+- Decisions and limits: what the user decided or ruled out, apart from your own assumptions.
+- State: done and verified (with evidence), in progress, failed or uncertain.
+- Next step: the next action, or that the work is finished or waiting. Name running jobs and subagents by ID.
+- References: exact paths, commands, identifiers.
+Leave out what instructions or documentation already say, history that no longer matters, and stale parts of an earlier summary. Never invent facts or completion.
+
+After the fold, continue active work from the summary without announcing it; leave finished or waiting work alone. If the call fails, report the error and do not retry.
+</system-update>
+`;
+
+// lib/prompts/_codegen/compress.generated.ts
+var COMPRESS = `Replaces the whole conversation so far with the summary you pass, right after the current step. Call it only when the user asked for compression in the current turn or a fold request from the plugin is part of this turn. High context usage, tool availability, or your own judgment is not a reason: a fold discards everything that is not in the summary or in the project's documentation.
+
+Before calling, bring the work to a clean stopping point and update the project's documentation as the fold request describes; the documentation is the long-lived memory and the summary only a note about the work in progress.
+
+\`summary\`: what a capable colleague would need to take over this exact work right now, in English. Cover the user's goal and newest request; the user's decisions and limits, apart from your assumptions; what is done with its evidence, what is in progress, and what is uncertain; the next concrete action, or that the work is finished or waiting for the user; running jobs and subagents with their IDs; and the exact paths, commands, and identifiers needed to continue. Leave out what the project's instructions or documentation already say, history that no longer affects the next step, and stale parts of an earlier summary, which is replaced too. Never invent facts or completion.
+
+Call it once. After success, continue active, authorized work from the summary without reopening finished work. A failure means nothing was folded: report the exact error and do not retry by yourself.
+`;
+
+// lib/prompts/index.ts
+function renderFoldRequest(reason, subagent) {
+  const documentation = subagent ? FOLD_DOCUMENTATION_SUBAGENT : FOLD_DOCUMENTATION;
+  return FOLD_REQUEST.trim().replace("{{reason}}", () => reason).replace("{{documentation}}", () => documentation.trim());
+}
+
 // lib/messages/v2-adapter.ts
 function adaptProjectedMessages(sessionID, values, selection) {
   const seen = new Set;
@@ -625,6 +682,119 @@ async function promptSession(client, input) {
     delivery: "steer",
     resume: true
   });
+}
+
+// lib/fold-request.ts
+function isAgySession(session) {
+  return session.model?.providerID === "antigravity-acp";
+}
+var REPEAT_TOKENS = 1e5;
+function createFoldRequestHandler(client, stateManager, logger, config, pending, acceptsSession) {
+  const levels = new Map;
+  const undelivered = new Map;
+  return async (input) => {
+    const event = isRecord(input) ? input : {};
+    const data = isRecord(event.data) ? event.data : {};
+    const sessionID = data.sessionID;
+    if (typeof sessionID !== "string")
+      return;
+    if ((event.type === "session.inbox.delivered" || event.type === "session.inbox.cancelled") && data.inboxID === undelivered.get(sessionID))
+      undelivered.delete(sessionID);
+    if (event.type !== "session.step.ended")
+      return;
+    if (typeof data.assistantMessageID !== "string" || typeof event.created !== "number")
+      return;
+    if (!config.autoCompression.enabled || config.tools.compress.permission === "deny")
+      return;
+    if (stateManager.get(sessionID).foldOff)
+      return;
+    if (pending.has(sessionID))
+      return;
+    const tokens = isRecord(data.tokens) ? data.tokens : {};
+    const cache = isRecord(tokens.cache) ? tokens.cache : {};
+    const contextTokens = [
+      tokens.input,
+      tokens.output,
+      tokens.reasoning,
+      cache.read,
+      cache.write
+    ].reduce((sum, value) => sum + (typeof value === "number" && value > 0 ? value : 0), 0);
+    const threshold = foldThreshold(config, stateManager.get(sessionID));
+    const thresholdTokens = threshold.tokens;
+    const level = contextTokens < thresholdTokens ? 0 : Math.floor((contextTokens - thresholdTokens) / REPEAT_TOKENS) + 1;
+    if (level > (levels.get(sessionID) ?? 0) && !undelivered.has(sessionID)) {
+      if (!await acceptsSession(sessionID, event))
+        return;
+      const session = await client.session.get({ sessionID });
+      if (session.parentID !== undefined && data.finish === "stop")
+        return;
+      if (isAgySession(session))
+        return;
+      const messageId = generateAutomaticPromptMessageId(sessionID, data.assistantMessageID, event.created);
+      const number = (value) => value.toLocaleString("en-US");
+      await promptSession(client, {
+        sessionId: sessionID,
+        parts: [
+          {
+            type: "text",
+            text: renderFoldRequest(`Working context reached ~${number(contextTokens)} tokens; the fold threshold is ~${number(thresholdTokens)} tokens (${threshold.basis}). The plugin sent this request automatically.`, session.parentID !== undefined)
+          }
+        ],
+        messageId
+      });
+      undelivered.set(sessionID, messageId);
+      logger.info("Fold request sent", {
+        sessionId: sessionID,
+        contextTokens,
+        thresholdTokens
+      });
+    }
+    if (level === 0)
+      levels.delete(sessionID);
+    else
+      levels.set(sessionID, level);
+  };
+}
+function foldThreshold(config, state) {
+  const tokenThreshold = state.tokenThreshold ?? config.autoCompression.tokenThreshold;
+  const contextLimit = state.modelContext?.contextLimit;
+  const ratioThreshold = contextLimit ? Math.floor(contextLimit * config.autoCompression.contextWindowRatio) : undefined;
+  if (ratioThreshold !== undefined && ratioThreshold <= tokenThreshold)
+    return {
+      tokens: ratioThreshold,
+      basis: `${Math.round(config.autoCompression.contextWindowRatio * 100)}% of the model-reported context window`
+    };
+  return {
+    tokens: tokenThreshold,
+    basis: state.tokenThreshold === undefined ? "the system-wide absolute token limit" : "this session's token limit"
+  };
+}
+function generateAutomaticPromptMessageId(sessionId, triggerId, time) {
+  const inverted = ~(BigInt(Math.floor(time)) * 0x1000n);
+  const prefix = Array.from({ length: 6 }, (_, index) => Number(inverted >> BigInt(40 - 8 * index) & 0xffn).toString(16).padStart(2, "0")).join("");
+  const identity = JSON.stringify(["automatic-compression", sessionId, triggerId]);
+  return `msg_${prefix}${createHash("sha256").update(identity).digest("hex").slice(0, 14)}`;
+}
+
+// lib/ui/notification.ts
+async function sendIgnoredMessage(client, sessionID, text, logger) {
+  try {
+    await promptSession(client, {
+      sessionId: sessionID,
+      noReply: true,
+      parts: [
+        {
+          type: "text",
+          text,
+          ignored: true
+        }
+      ]
+    });
+  } catch (error) {
+    logger.error("Failed to send notification", {
+      error: error instanceof Error ? error.message : String(error)
+    });
+  }
 }
 
 // lib/state/persistence.ts
@@ -1188,27 +1358,6 @@ async function ensureSessionInitialized(state, sessionId, logger, messages) {
   state.initialized = true;
   return await refreshPersistedSessionState(state, sessionId, logger, messages);
 }
-// lib/ui/notification.ts
-async function sendIgnoredMessage(client, sessionID, text, logger) {
-  try {
-    await promptSession(client, {
-      sessionId: sessionID,
-      noReply: true,
-      parts: [
-        {
-          type: "text",
-          text,
-          ignored: true
-        }
-      ]
-    });
-  } catch (error) {
-    logger.error("Failed to send notification", {
-      error: error instanceof Error ? error.message : String(error)
-    });
-  }
-}
-
 // lib/ui/utils.ts
 function formatTokenCount(tokens) {
   if (tokens >= 1000) {
@@ -1219,12 +1368,12 @@ function formatTokenCount(tokens) {
 
 // lib/messages/utils.ts
 import { ulid } from "ulid";
-import { createHash } from "crypto";
+import { createHash as createHash2 } from "crypto";
 var COMPRESS_SUMMARY_PREFIX = `[Compressed conversation block]
 
 `;
 var generateUniqueId = (prefix) => `${prefix}_${ulid()}`;
-var generateStableId = (prefix, seed) => `${prefix}_${createHash("sha256").update(seed).digest("hex").slice(0, 24)}`;
+var generateStableId = (prefix, seed) => `${prefix}_${createHash2("sha256").update(seed).digest("hex").slice(0, 24)}`;
 var createSyntheticUserMessage = (baseMessage, content, variant, stableSeed) => {
   const info = baseMessage.info;
   const now = stableSeed ? info.time.created : Date.now();
@@ -1473,158 +1622,11 @@ async function handleHelpCommand(ctx) {
   await sendIgnoredMessage(client, sessionId, message, logger);
 }
 
-// lib/fold-request.ts
-import { createHash as createHash2 } from "crypto";
-
-// lib/prompts/_codegen/fold-documentation.generated.ts
-var FOLD_DOCUMENTATION = `2. Update the project's documentation with the \`librarian\` and \`librarian-audit\` skills. Documentation is the long-lived memory; decisions, verified findings, and open questions that exist only in this conversation are lost unless it holds them. Skip this if it is current, the user asked for no edits, or you cannot write.
-`;
-
-// lib/prompts/_codegen/agy-compact.generated.ts
-var AGY_COMPACT = `/compact Write a detailed summary that lets a capable colleague take over right now without the earlier conversation: the user's goal and newest request, quoted where the wording matters; what the user decided or ruled out, apart from your own assumptions; what is done and verified (with evidence), in progress, failed or uncertain; running jobs, subagents and background commands by ID; the next action; exact paths, commands, identifiers and numbers. Never invent facts or completion. After compacting, reply only: Compacted.
-`;
-// lib/prompts/_codegen/fold-documentation-subagent.generated.ts
-var FOLD_DOCUMENTATION_SUBAGENT = `2. Do not edit documentation: the session that briefed you owns it, unless your brief made it your task. Put decisions, verified findings, and open questions under \`For the parent\` in the summary. Keep your brief's task, boundaries, and completion criteria there too, because the brief disappears with the fold.
-   If your final report is already written, skip the fold and send that report again in full as your last message, because the parent receives only your last message.
-`;
-
-// lib/prompts/_codegen/fold-request.generated.ts
-var FOLD_REQUEST = `<system-update>
-CONTEXT FOLD REQUESTED
-{{reason}} It is due, not urgent, and not a change of task.
-
-A fold replaces this whole conversation with one summary that you write. Nothing else stays visible. Project instructions (AGENTS.md, skills) load fresh afterwards; files and running jobs are untouched.
-
-If a \`<user-message>\` block follows, it is the user's guidance for this fold.
-
-In order:
-1. Reach a clean stopping point: finish and verify the current step, leave nothing half-done, start no new large work.
-{{documentation}}
-3. Call \`compress\` once with the summary before this turn ends. Until you do, this request repeats and the context keeps growing.
-
-Summary: what a capable colleague needs to take over right now, in English, as short as the live state allows.
-- Request: the user's goal and newest request, quoted where the wording matters.
-- Decisions and limits: what the user decided or ruled out, apart from your own assumptions.
-- State: done and verified (with evidence), in progress, failed or uncertain.
-- Next step: the next action, or that the work is finished or waiting. Name running jobs and subagents by ID.
-- References: exact paths, commands, identifiers.
-Leave out what instructions or documentation already say, history that no longer matters, and stale parts of an earlier summary. Never invent facts or completion.
-
-After the fold, continue active work from the summary without announcing it; leave finished or waiting work alone. If the call fails, report the error and do not retry.
-</system-update>
-`;
-
-// lib/prompts/_codegen/compress.generated.ts
-var COMPRESS = `Replaces the whole conversation so far with the summary you pass, right after the current step. Call it only when the user asked for compression in the current turn or a fold request from the plugin is part of this turn. High context usage, tool availability, or your own judgment is not a reason: a fold discards everything that is not in the summary or in the project's documentation.
-
-Before calling, bring the work to a clean stopping point and update the project's documentation as the fold request describes; the documentation is the long-lived memory and the summary only a note about the work in progress.
-
-\`summary\`: what a capable colleague would need to take over this exact work right now, in English. Cover the user's goal and newest request; the user's decisions and limits, apart from your assumptions; what is done with its evidence, what is in progress, and what is uncertain; the next concrete action, or that the work is finished or waiting for the user; running jobs and subagents with their IDs; and the exact paths, commands, and identifiers needed to continue. Leave out what the project's instructions or documentation already say, history that no longer affects the next step, and stale parts of an earlier summary, which is replaced too. Never invent facts or completion.
-
-Call it once. After success, continue active, authorized work from the summary without reopening finished work. A failure means nothing was folded: report the exact error and do not retry by yourself.
-`;
-
-// lib/prompts/index.ts
-function renderFoldRequest(reason, subagent) {
-  const documentation = subagent ? FOLD_DOCUMENTATION_SUBAGENT : FOLD_DOCUMENTATION;
-  return FOLD_REQUEST.trim().replace("{{reason}}", () => reason).replace("{{documentation}}", () => documentation.trim());
-}
-
-// lib/fold-request.ts
-var AGY_PROVIDER_ID = "antigravity-acp";
-var REPEAT_TOKENS = 1e5;
-function createFoldRequestHandler(client, stateManager, logger, config, pending, acceptsSession) {
-  const levels = new Map;
-  const undelivered = new Map;
-  return async (input) => {
-    const event = isRecord(input) ? input : {};
-    const data = isRecord(event.data) ? event.data : {};
-    const sessionID = data.sessionID;
-    if (typeof sessionID !== "string")
-      return;
-    if ((event.type === "session.inbox.delivered" || event.type === "session.inbox.cancelled") && data.inboxID === undelivered.get(sessionID))
-      undelivered.delete(sessionID);
-    if (event.type !== "session.step.ended")
-      return;
-    if (typeof data.assistantMessageID !== "string" || typeof event.created !== "number")
-      return;
-    if (!config.autoCompression.enabled || config.tools.compress.permission === "deny")
-      return;
-    if (stateManager.get(sessionID).foldOff)
-      return;
-    if (pending.has(sessionID))
-      return;
-    const tokens = isRecord(data.tokens) ? data.tokens : {};
-    const cache = isRecord(tokens.cache) ? tokens.cache : {};
-    const contextTokens = [
-      tokens.input,
-      tokens.output,
-      tokens.reasoning,
-      cache.read,
-      cache.write
-    ].reduce((sum, value) => sum + (typeof value === "number" && value > 0 ? value : 0), 0);
-    const threshold = foldThreshold(config, stateManager.get(sessionID));
-    const thresholdTokens = threshold.tokens;
-    const level = contextTokens < thresholdTokens ? 0 : Math.floor((contextTokens - thresholdTokens) / REPEAT_TOKENS) + 1;
-    if (level > (levels.get(sessionID) ?? 0) && !undelivered.has(sessionID)) {
-      if (!await acceptsSession(sessionID, event))
-        return;
-      const session = await client.session.get({ sessionID });
-      if (session.parentID !== undefined && data.finish === "stop")
-        return;
-      if (session.model?.providerID === AGY_PROVIDER_ID)
-        return;
-      const messageId = generateAutomaticPromptMessageId(sessionID, data.assistantMessageID, event.created);
-      const number = (value) => value.toLocaleString("en-US");
-      await promptSession(client, {
-        sessionId: sessionID,
-        parts: [
-          {
-            type: "text",
-            text: renderFoldRequest(`Working context reached ~${number(contextTokens)} tokens; the fold threshold is ~${number(thresholdTokens)} tokens (${threshold.basis}). The plugin sent this request automatically.`, session.parentID !== undefined)
-          }
-        ],
-        messageId
-      });
-      undelivered.set(sessionID, messageId);
-      logger.info("Fold request sent", {
-        sessionId: sessionID,
-        contextTokens,
-        thresholdTokens
-      });
-    }
-    if (level === 0)
-      levels.delete(sessionID);
-    else
-      levels.set(sessionID, level);
-  };
-}
-function foldThreshold(config, state) {
-  const tokenThreshold = state.tokenThreshold ?? config.autoCompression.tokenThreshold;
-  const contextLimit = state.modelContext?.contextLimit;
-  const ratioThreshold = contextLimit ? Math.floor(contextLimit * config.autoCompression.contextWindowRatio) : undefined;
-  if (ratioThreshold !== undefined && ratioThreshold <= tokenThreshold)
-    return {
-      tokens: ratioThreshold,
-      basis: `${Math.round(config.autoCompression.contextWindowRatio * 100)}% of the model-reported context window`
-    };
-  return {
-    tokens: tokenThreshold,
-    basis: state.tokenThreshold === undefined ? "the system-wide absolute token limit" : "this session's token limit"
-  };
-}
-function generateAutomaticPromptMessageId(sessionId, triggerId, time) {
-  const inverted = ~(BigInt(Math.floor(time)) * 0x1000n);
-  const prefix = Array.from({ length: 6 }, (_, index) => Number(inverted >> BigInt(40 - 8 * index) & 0xffn).toString(16).padStart(2, "0")).join("");
-  const identity = JSON.stringify(["automatic-compression", sessionId, triggerId]);
-  return `msg_${prefix}${createHash2("sha256").update(identity).digest("hex").slice(0, 14)}`;
-}
-
 // lib/commands/manage.ts
 async function handleManageCommand(ctx) {
   const instruction = ctx.arguments.trim().replace(/^manage\b/i, "").trim();
   const session = await ctx.client.session.get({ sessionID: ctx.sessionId });
-  const agy = session.model?.providerID === AGY_PROVIDER_ID;
+  const agy = isAgySession(session);
   if (!agy && ctx.config.tools.compress.permission === "deny") {
     await sendIgnoredMessage(ctx.client, ctx.sessionId, "The fold request was not sent because compress is denied. Enable the compress tool, then run `/compress manage` again.", ctx.logger);
     return;
@@ -1700,7 +1702,12 @@ async function handleCompressCommand(input, dependencies) {
     });
     return true;
   }
-  if (["on", "off", "status"].includes(subcommand) && args.length === 1) {
+  const foldSetting = ["on", "off", "status"].includes(subcommand) && args.length === 1;
+  if ((foldSetting || subcommand === "threshold") && isAgySession(await client.session.get({ sessionID: input.sessionID }))) {
+    await sendIgnoredMessage(client, input.sessionID, "This Gemini session gets no automatic fold requests: agy compacts its own context. `/compress manage` runs agy's compaction now.", logger);
+    return true;
+  }
+  if (foldSetting) {
     await handleFoldCommand({
       client,
       stateManager,
@@ -3126,5 +3133,5 @@ export {
   context_compress_default as default
 };
 
-//# debugId=63D2E2AD8761B4B164756E2164756E21
+//# debugId=81C10FC9EA8F0EE264756E2164756E21
 //# sourceMappingURL=index.js.map

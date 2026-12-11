@@ -40,6 +40,7 @@ async function start(
     const tools: ToolFake[] = []
     const commands: CommandFake[] = []
     const prompts: PromptInput[] = []
+    const notices: string[] = []
     const compactions: CompactInput[] = []
     let compactionHook: ((input: CompactionHookInput) => Promise<void> | void) | undefined
     let contextHook: ((input: ModelHookInput) => Promise<void> | void) | undefined
@@ -75,6 +76,7 @@ async function start(
                 ...fakeSession({
                     prompt: (input) => prompts.push(input),
                     compact: (input) => compactions.push(input),
+                    synthetic: (input) => notices.push(input.text),
                 }),
                 get: async (input) =>
                     sessionInfo({
@@ -99,6 +101,7 @@ async function start(
         throw new Error("The plugin did not register compress and its compaction hook")
     return {
         prompts,
+        notices,
         compactions,
         context: async (sessionID: string, messages: ModelHookInput["messages"]) => {
             await context({
@@ -338,6 +341,13 @@ describe("fold request", () => {
         const text = plugin.prompts[0]?.text ?? ""
         assert.match(text, /^\/compact /, "agy runs its own compaction only for a leading /compact")
         assert.match(text, /keep the kernel numbers$/)
+
+        await plugin.command("gemini", "status")
+        assert.match(
+            plugin.notices.at(-1) ?? "",
+            /no automatic fold requests/,
+            "fold settings must not claim a request that never comes",
+        )
     })
 
     it("is not queued again while an earlier request is undelivered, which would fold twice", async () => {

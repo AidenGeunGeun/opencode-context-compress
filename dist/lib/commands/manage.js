@@ -1,4 +1,4 @@
-import { AGY_PROVIDER_ID } from "../fold-request.js";
+import { isAgySession } from "../fold-request.js";
 import { AGY_COMPACT, renderFoldRequest } from "../prompts/index.js";
 import { promptSession } from "../sdk/client.js";
 import { sendIgnoredMessage } from "../ui/notification.js";
@@ -12,7 +12,7 @@ export async function handleManageCommand(ctx) {
         .replace(/^manage\b/i, "")
         .trim();
     const session = await ctx.client.session.get({ sessionID: ctx.sessionId });
-    const agy = session.model?.providerID === AGY_PROVIDER_ID;
+    const agy = isAgySession(session);
     if (!agy && ctx.config.tools.compress.permission === "deny") {
         await sendIgnoredMessage(ctx.client, ctx.sessionId, "The fold request was not sent because compress is denied. Enable the compress tool, then run `/compress manage` again.", ctx.logger);
         return;

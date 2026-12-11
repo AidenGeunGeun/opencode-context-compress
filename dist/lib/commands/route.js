@@ -1,4 +1,6 @@
+import { isAgySession } from "../fold-request.js";
 import { listSessionMessages } from "../sdk/client.js";
+import { sendIgnoredMessage } from "../ui/notification.js";
 import { reconcileSessionLifecycle } from "../state/index.js";
 import { handleContextCommand } from "./context.js";
 import { handleFoldCommand } from "./fold.js";
@@ -31,7 +33,13 @@ export async function handleCompressCommand(input, dependencies) {
         });
         return true;
     }
-    if (["on", "off", "status"].includes(subcommand) && args.length === 1) {
+    const foldSetting = ["on", "off", "status"].includes(subcommand) && args.length === 1;
+    if ((foldSetting || subcommand === "threshold") &&
+        isAgySession(await client.session.get({ sessionID: input.sessionID }))) {
+        await sendIgnoredMessage(client, input.sessionID, "This Gemini session gets no automatic fold requests: agy compacts its own context. `/compress manage` runs agy's compaction now.", logger);
+        return true;
+    }
+    if (foldSetting) {
         await handleFoldCommand({
             client,
             stateManager,
