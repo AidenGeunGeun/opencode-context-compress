@@ -95,17 +95,17 @@ export async function setup(context: Plugin.Context): Promise<() => Promise<void
         )
     }
 
-    // Cache anchors computed by a session's latest context or compaction hook, read by its next model request.
-    const anchors = new Map<string, string[]>()
+    // A background summary can overlap the next primary request in the same session.
+    const hints = {
+        primary: new Map<string, { anchors: string[]; clearing: string }>(),
+        compaction: new Map<string, { anchors: string[]; clearing: string }>(),
+    }
     // The frontier before each session's latest prune. It stays anchored until the next prune, so a retry of
     // a prune request that never reached the provider still resumes the cache there.
     const prunedFrontiers = new Map<string, string>()
     // The frontier each session's latest Anthropic request anchored and cleared before. A prune on another
     // provider moves the frontier too, so the next Anthropic request resumes the cache here.
     const sentFrontiers = new Map<string, string>()
-    // Server-side clearing for each session's Anthropic requests: the calls before `from` are cleared. It
-    // stays set until the next context hook, so a retried request clears the same calls.
-    const clearings = new Map<string, string>()
     // A compaction request summarizes the same conversation, so it gets the same message list to hit the
     // cache, but no prune: the conversation is about to be replaced.
     const applyCompression = async (
@@ -115,11 +115,13 @@ export async function setup(context: Plugin.Context): Promise<() => Promise<void
         // Only Anthropic requests carry the anchor. Other providers have no markers; measured OpenAI reads
         // after an edit fall back to an earlier point, often the end of the system prompt.
         const anthropic = isAnthropic(event.model.providerID)
-        const anchored = kind !== "generate" && anthropic
-        if (kind !== "generate") {
+        const pending =
+            kind === "generate" ? undefined : hints[kind === "context" ? "primary" : kind]
+        const anchored = pending !== undefined && anthropic
+        if (pending) {
             // Settings apply without a restart: every request re-reads a changed config file first.
             refreshConfig(config, configContext)
-            anchors.delete(event.sessionID)
+            pending.delete(event.sessionID)
         }
         setSessionSelection(client, event.sessionID, {
             agent: event.agent,
@@ -154,7 +156,7 @@ export async function setup(context: Plugin.Context): Promise<() => Promise<void
                     throw new Error("Cannot load inherited fork compression state")
             }
             // Anthropic drops every thinking block after a changed message. Fix the stubs it has seen before
-            // this request can prune; it sees later prunes only as server-side clearing (`clearings`).
+            // this request can prune; it sees later prunes only as server-side clearing.
             if (anthropic) state.anthropicStubIds ??= new Set(state.compressed.toolIds)
             const stubs = anthropic ? state.anthropicStubIds : undefined
             // A prune moves the frontier, so the request anchors both: it resumes the cache at the old
@@ -173,18 +175,18 @@ export async function setup(context: Plugin.Context): Promise<() => Promise<void
                 ...(transformed as unknown as typeof event.messages),
             )
             const previous = sentFrontiers.get(event.sessionID) ?? before
-            if (anchored && previous !== undefined && previous !== after)
+            if (anchored && kind === "context" && previous !== undefined && previous !== after)
                 prunedFrontiers.set(event.sessionID, previous)
-            if (anchored && after !== undefined) sentFrontiers.set(event.sessionID, after)
+            if (anchored && kind === "context" && after !== undefined)
+                sentFrontiers.set(event.sessionID, after)
             const ids = [...new Set([prunedFrontiers.get(event.sessionID), after])].filter(
                 (id) => id !== undefined,
             )
-            if (anchored && ids.length > 0) anchors.set(event.sessionID, ids)
             if (anchored)
-                clearings.set(
-                    event.sessionID,
-                    JSON.stringify({ from: after, exclude: [...PROTECTED_TOOLS] }),
-                )
+                pending.set(event.sessionID, {
+                    anchors: ids,
+                    clearing: JSON.stringify({ from: after, exclude: [...PROTECTED_TOOLS] }),
+                })
         })
         if (kind === "context" && transformed)
             await logger.saveContext(event.sessionID, transformed)
@@ -226,11 +228,11 @@ export async function setup(context: Plugin.Context): Promise<() => Promise<void
         await context.session.hook("model.request", (event) => {
             if (event.kind !== "primary" && event.kind !== "compaction") return
             if (!isAnthropic(event.model.providerID)) return
-            const ids = anchors.get(event.sessionID)
-            anchors.delete(event.sessionID)
-            if (ids) event.headers[CACHE_ANCHORS_HEADER] = ids.join(",")
-            const clearing = clearings.get(event.sessionID)
-            if (clearing) event.headers[TOOL_CLEARING_HEADER] = clearing
+            const hint = hints[event.kind].get(event.sessionID)
+            if (!hint) return
+            if (hint.anchors.length) event.headers[CACHE_ANCHORS_HEADER] = hint.anchors.join(",")
+            hint.anchors = []
+            event.headers[TOOL_CLEARING_HEADER] = hint.clearing
         }),
     )
 

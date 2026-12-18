@@ -2949,16 +2949,19 @@ async function setup(context) {
       });
     }));
   }
-  const anchors = new Map;
+  const hints = {
+    primary: new Map,
+    compaction: new Map
+  };
   const prunedFrontiers = new Map;
   const sentFrontiers = new Map;
-  const clearings = new Map;
   const applyCompression = async (event, kind) => {
     const anthropic = isAnthropic(event.model.providerID);
-    const anchored = kind !== "generate" && anthropic;
-    if (kind !== "generate") {
+    const pending = kind === "generate" ? undefined : hints[kind === "context" ? "primary" : kind];
+    const anchored = pending !== undefined && anthropic;
+    if (pending) {
       refreshConfig(config, configContext);
-      anchors.delete(event.sessionID);
+      pending.delete(event.sessionID);
     }
     setSessionSelection(client, event.sessionID, {
       agent: event.agent,
@@ -3001,15 +3004,16 @@ async function setup(context) {
       transformed = transformV2Messages(messages, stubs ? { ...state, compressed: { ...state.compressed, toolIds: stubs } } : state, event.messages);
       event.messages.splice(0, event.messages.length, ...transformed);
       const previous = sentFrontiers.get(event.sessionID) ?? before;
-      if (anchored && previous !== undefined && previous !== after)
+      if (anchored && kind === "context" && previous !== undefined && previous !== after)
         prunedFrontiers.set(event.sessionID, previous);
-      if (anchored && after !== undefined)
+      if (anchored && kind === "context" && after !== undefined)
         sentFrontiers.set(event.sessionID, after);
       const ids = [...new Set([prunedFrontiers.get(event.sessionID), after])].filter((id) => id !== undefined);
-      if (anchored && ids.length > 0)
-        anchors.set(event.sessionID, ids);
       if (anchored)
-        clearings.set(event.sessionID, JSON.stringify({ from: after, exclude: [...PROTECTED_TOOLS] }));
+        pending.set(event.sessionID, {
+          anchors: ids,
+          clearing: JSON.stringify({ from: after, exclude: [...PROTECTED_TOOLS] })
+        });
     });
     if (kind === "context" && transformed)
       await logger.saveContext(event.sessionID, transformed);
@@ -3040,13 +3044,13 @@ ${FOLD_NOTE}`,
       return;
     if (!isAnthropic(event.model.providerID))
       return;
-    const ids = anchors.get(event.sessionID);
-    anchors.delete(event.sessionID);
-    if (ids)
-      event.headers[CACHE_ANCHORS_HEADER] = ids.join(",");
-    const clearing = clearings.get(event.sessionID);
-    if (clearing)
-      event.headers[TOOL_CLEARING_HEADER] = clearing;
+    const hint = hints[event.kind].get(event.sessionID);
+    if (!hint)
+      return;
+    if (hint.anchors.length)
+      event.headers[CACHE_ANCHORS_HEADER] = hint.anchors.join(",");
+    hint.anchors = [];
+    event.headers[TOOL_CLEARING_HEADER] = hint.clearing;
   }));
   const foldRequest = createFoldRequestHandler(client, stateManager, logger, config, pending, (sessionID, event) => ownsSession(context, sessionID, event));
   const events = context.event.subscribe()[Symbol.asyncIterator]();
@@ -3133,5 +3137,5 @@ export {
   context_compress_default as default
 };
 
-//# debugId=81C10FC9EA8F0EE264756E2164756E21
+//# debugId=3C4745B9C252711664756E2164756E21
 //# sourceMappingURL=index.js.map

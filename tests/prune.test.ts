@@ -305,7 +305,7 @@ describe("background pruning", () => {
                 event: { subscribe: () => ({ async *[Symbol.asyncIterator]() {} }) },
             }),
         )
-        const context = async (providerID: string) => {
+        const context = async (providerID: string, hook = "context") => {
             const event = {
                 sessionID: "s",
                 agent: "build",
@@ -315,7 +315,7 @@ describe("background pruning", () => {
                 tools: {},
                 options: {},
             }
-            await hooks.get("context")?.(event)
+            await hooks.get(hook)?.(event)
             return event.messages
         }
         const request = async (kind: ModelRequestHookInput["kind"]) => {
@@ -337,9 +337,14 @@ describe("background pruning", () => {
         const clearing = { from: "call-a4", exclude: new Set(protectedTools) }
 
         // The prune reaches Anthropic only as server-side clearing of the calls before call-a4.
+        await context("anthropic", "compaction")
         const first = await context("anthropic")
         assert.doesNotMatch(JSON.stringify(first), /Output pruned to save context/)
         assert.deepEqual(await request("title"), [undefined, undefined])
+        assert.deepEqual(await request("compaction"), [
+            "call-a1",
+            { from: "call-a1", exclude: new Set(protectedTools) },
+        ])
         assert.deepEqual(await request("primary"), ["call-a1,call-a4", clearing])
         assert.deepEqual(await request("primary"), [undefined, clearing])
 

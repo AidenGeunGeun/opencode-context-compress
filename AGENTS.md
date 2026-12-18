@@ -27,8 +27,9 @@ Requires `bun` (build runtime) and `tsc` (TypeScript compiler, resolved via `nod
 - Observe the token threshold, forks, and compaction through the event stream. Remap inherited
   compression references to copied message IDs before a fork's first model request; the context hook
   also recovers when its fork event was missed.
-- Keep `compaction.auto: false` in OpenCode configuration. A fold is a manual compaction and does not
-  need it; automatic compaction would fold at a token count without the documentation pass.
+- Set `compaction.auto: false` before starting OpenCode. A fold is a manual compaction; automatic
+  compaction skips the documentation pass. In 2.6.3 changing `auto` at runtime does not discard
+  a precomputed summary, which can replace the next fold's supplied summary.
 
 A fold goes through OpenCode's compaction (`lib/plugin.ts`, `lib/tools/compress.ts`). `compress`
 saves the agent's summary in memory and calls `session.compact()`, which core runs right after the
