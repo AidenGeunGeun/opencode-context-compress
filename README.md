@@ -23,13 +23,12 @@ Anthropic models; without it, their prunes have no effect. When a session's next
 than an hour after its last one, the cache has expired and the rewrite is paid anyway, so that request
 prunes every output older than the newest ten steps. Idle sessions are never woken to do this.
 
-A fold's summary keeps the user's goal and latest request, the user's decisions apart from the
-agent's proposals, the work state with its evidence, the next step, and the references needed to
-continue. It leaves out what the project's instructions and documentation already say. Nothing else
-survives a fold, so the documentation is the long-lived memory and the summary only a note about the
-work in progress. After a fold, active work continues; finished work or work waiting on the user
-stays that way. A subagent skips the documentation pass, which belongs to the session that briefed
-it, and puts its findings in the summary for that parent.
+The fold request asks for a detailed handoff rather than a short recap. It gives special weight
+to the user's intent, how their corrections shaped the work and why the team chose or rejected
+alternatives. It asks the agent to carry forward evidence, unresolved questions and paused work,
+including relevant details from earlier folds and project documents. After a fold, active work
+continues; finished work or work waiting on the user stays that way. A subagent normally hands
+its findings to its parent in the summary instead of updating documentation.
 
 **Keep native auto-compaction off.** Set `compaction.auto` to `false`: it would replace the
 conversation with OpenCode's own summary at a token count, without the documentation pass. A fold

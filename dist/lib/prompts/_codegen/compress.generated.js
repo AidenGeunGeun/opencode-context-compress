@@ -1,12 +1,21 @@
 // AUTO-GENERATED FILE - DO NOT EDIT
 // Generated from compress.md by scripts/generate-prompts.ts
 // To modify, edit compress.md and run `npm run generate:prompts`
-export const COMPRESS = `Replaces the whole conversation so far with the summary you pass, right after the current step. Call it only when the user asked for compression in the current turn or a fold request from the plugin is part of this turn. High context usage, tool availability, or your own judgment is not a reason: a fold discards everything that is not in the summary or in the project's documentation.
+export const COMPRESS = `Replaces the whole conversation with your summary right after this step. Call only when the user
+asked for compression in this turn or the plugin sent a fold request in this turn. High context
+usage, tool availability and your own judgment are not reasons to call.
 
-Before calling, bring the work to a clean stopping point and update the project's documentation as the fold request describes; the documentation is the long-lived memory and the summary only a note about the work in progress.
+Reach a clean stopping point and follow the fold request's documentation instructions first.
 
-\`summary\`: what a capable colleague would need to take over this exact work right now, in English. Cover the user's goal and newest request; the user's decisions and limits, apart from your assumptions; what is done with its evidence, what is in progress, and what is uncertain; the next concrete action, or that the work is finished or waiting for the user; running jobs and subagents with their IDs; and the exact paths, commands, and identifiers needed to continue. Leave out what the project's instructions or documentation already say, history that no longer affects the next step, and stale parts of an earlier summary, which is replaced too. Never invent facts or completion.
+\`summary\`: a detailed English handoff, not a short chat reply. Spend the tokens needed for a
+colleague without the conversation to make the same informed decisions. Use sections as useful:
+intent and direction (goal, latest request, preferences and corrections); decisions and reasoning
+(user choices and limits vs assumptions, alternatives and why); working context (progress, evidence,
+failures, uncertainties, exact numbers, paths, commands and identifiers); continuity (next action
+or waiting state, running jobs and subagents by ID, paused work and when to resume it).
+Carry forward still-relevant details from earlier summaries and documents. Never invent facts or completion.
 
-Call it once. After success, continue active, authorized work from the summary without reopening finished work. A failure means nothing was folded: report the exact error and do not retry by yourself.
+Call once. After success, continue active, authorized work without reopening finished work.
+A failure means nothing was folded: report the exact error and do not retry by yourself.
 `;
 //# sourceMappingURL=compress.generated.js.map

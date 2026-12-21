@@ -390,7 +390,17 @@ var FOLD_DOCUMENTATION = `2. Update the project's documentation with the \`libra
 `;
 
 // lib/prompts/_codegen/agy-compact.generated.ts
-var AGY_COMPACT = `/compact Write a detailed summary that lets a capable colleague take over right now without the earlier conversation: the user's goal and newest request, quoted where the wording matters; what the user decided or ruled out, apart from your own assumptions; what is done and verified (with evidence), in progress, failed or uncertain; running jobs, subagents and background commands by ID; the next action; exact paths, commands, identifiers and numbers. Never invent facts or completion. After compacting, reply only: Compacted.
+var AGY_COMPACT = `/compact Write a detailed English handoff for a colleague who will not see this conversation.
+Prioritize continuity over brevity. Spend the tokens needed. Use sections where useful:
+Intent and direction: preserve the user's broader goal and latest request, what matters to them,
+and how their examples and corrections shaped the work. Quote them where wording matters.
+Decisions and reasoning: separate user choices and limits from assumptions. Explain why this
+path was chosen and why important alternatives were rejected or deferred.
+Working context: preserve verified results and evidence, failures, uncertainties, work in progress,
+and exact numbers, paths, commands and identifiers.
+Continuity: give next steps or waiting state, running jobs, background commands and subagents by ID,
+and when to revisit paused work. Retain still-relevant details from earlier summaries and docs,
+even if not discussed again. Never invent facts or completion. After compacting, reply only: Compacted.
 `;
 // lib/prompts/_codegen/fold-documentation-subagent.generated.ts
 var FOLD_DOCUMENTATION_SUBAGENT = `2. Do not edit documentation: the session that briefed you owns it, unless your brief made it your task. Put decisions, verified findings, and open questions under \`For the parent\` in the summary. Keep your brief's task, boundaries, and completion criteria there too, because the brief disappears with the fold.
@@ -402,7 +412,8 @@ var FOLD_REQUEST = `<system-update>
 CONTEXT FOLD REQUESTED
 {{reason}} It is due, not urgent, and not a change of task.
 
-A fold replaces this whole conversation with one summary that you write. Nothing else stays visible. Project instructions (AGENTS.md, skills) load fresh afterwards; files and running jobs are untouched.
+A fold replaces the entire conversation with one summary that you write. Project instructions
+(AGENTS.md, skills) load fresh afterwards; files and running jobs are untouched.
 
 If a \`<user-message>\` block follows, it is the user's guidance for this fold.
 
@@ -411,26 +422,59 @@ In order:
 {{documentation}}
 3. Call \`compress\` once with the summary before this turn ends. Until you do, this request repeats and the context keeps growing.
 
-Summary: what a capable colleague needs to take over right now, in English, as short as the live state allows.
-- Request: the user's goal and newest request, quoted where the wording matters.
-- Decisions and limits: what the user decided or ruled out, apart from your own assumptions.
-- State: done and verified (with evidence), in progress, failed or uncertain.
-- Next step: the next action, or that the work is finished or waiting. Name running jobs and subagents by ID.
-- References: exact paths, commands, identifiers.
-Leave out what instructions or documentation already say, history that no longer matters, and stale parts of an earlier summary. Never invent facts or completion.
+Write a detailed handoff in English for a colleague who will never see this conversation.
+Optimize for continuity, not brevity. Spend the output tokens needed to preserve the detail.
+The user's preference for concise chat replies does not apply to this handoff.
+
+Use these headings where they help, with readable paragraphs for distinct topics:
+
+## Intent and direction
+Give this the most care. Explain what the user is trying to achieve, what a good result looks like
+to them, and how their corrections, examples and priorities shaped the direction. Preserve the
+broader goal alongside the newest request. Quote the user's words where paraphrasing would lose
+a distinction. Mark interpretations as such.
+
+## Decisions and reasoning
+Explain why the work took this path. Distinguish the user's decisions, limits and permissions
+from the team's recommendations and assumptions. Keep the alternatives that mattered, why they
+were rejected or deferred, and what could change those decisions.
+
+## Working context
+Carry forward what was learned, including failed attempts that would be costly to repeat.
+Separate verified results and their evidence from work in progress and uncertainty. Preserve
+the concrete examples, numbers, paths, commands and identifiers needed to use or check the work.
+
+## Continuity
+Explain where to pick up and what still needs a decision. Include running jobs, background
+commands and subagents with their IDs. Keep paused threads and what would bring them back.
+State when work is finished or waiting; a handoff does not authorize more work.
+
+Before calling, check against earlier summaries and the user's corrections. Carry forward
+still-valid context even if it was not discussed again or is also in the docs. Update superseded
+facts rather than copying stale instructions. If losing a detail could change a future decision,
+keep it. Never invent facts or completion.
 
 After the fold, continue active work from the summary without announcing it; leave finished or waiting work alone. If the call fails, report the error and do not retry.
 </system-update>
 `;
 
 // lib/prompts/_codegen/compress.generated.ts
-var COMPRESS = `Replaces the whole conversation so far with the summary you pass, right after the current step. Call it only when the user asked for compression in the current turn or a fold request from the plugin is part of this turn. High context usage, tool availability, or your own judgment is not a reason: a fold discards everything that is not in the summary or in the project's documentation.
+var COMPRESS = `Replaces the whole conversation with your summary right after this step. Call only when the user
+asked for compression in this turn or the plugin sent a fold request in this turn. High context
+usage, tool availability and your own judgment are not reasons to call.
 
-Before calling, bring the work to a clean stopping point and update the project's documentation as the fold request describes; the documentation is the long-lived memory and the summary only a note about the work in progress.
+Reach a clean stopping point and follow the fold request's documentation instructions first.
 
-\`summary\`: what a capable colleague would need to take over this exact work right now, in English. Cover the user's goal and newest request; the user's decisions and limits, apart from your assumptions; what is done with its evidence, what is in progress, and what is uncertain; the next concrete action, or that the work is finished or waiting for the user; running jobs and subagents with their IDs; and the exact paths, commands, and identifiers needed to continue. Leave out what the project's instructions or documentation already say, history that no longer affects the next step, and stale parts of an earlier summary, which is replaced too. Never invent facts or completion.
+\`summary\`: a detailed English handoff, not a short chat reply. Spend the tokens needed for a
+colleague without the conversation to make the same informed decisions. Use sections as useful:
+intent and direction (goal, latest request, preferences and corrections); decisions and reasoning
+(user choices and limits vs assumptions, alternatives and why); working context (progress, evidence,
+failures, uncertainties, exact numbers, paths, commands and identifiers); continuity (next action
+or waiting state, running jobs and subagents by ID, paused work and when to resume it).
+Carry forward still-relevant details from earlier summaries and documents. Never invent facts or completion.
 
-Call it once. After success, continue active, authorized work from the summary without reopening finished work. A failure means nothing was folded: report the exact error and do not retry by yourself.
+Call once. After success, continue active, authorized work without reopening finished work.
+A failure means nothing was folded: report the exact error and do not retry by yourself.
 `;
 
 // lib/prompts/index.ts
@@ -3143,5 +3187,5 @@ export {
   opencode_context_compress_default as default
 };
 
-//# debugId=7FC2D098D0332E9D64756E2164756E21
+//# debugId=67B73C5375D6805E64756E2164756E21
 //# sourceMappingURL=index.js.map
