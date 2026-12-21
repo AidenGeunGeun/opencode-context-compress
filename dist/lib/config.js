@@ -21,6 +21,7 @@ function isOneOf(values, value) {
 const VALID_CONFIG_KEYS = new Set([
     "$schema",
     "enabled",
+    "pruning",
     "debug",
     "dailyLog",
     "autoCompression",
@@ -53,6 +54,9 @@ function validateConfigTypes(config) {
     const errors = [];
     if (config.enabled !== undefined && typeof config.enabled !== "boolean") {
         errors.push({ key: "enabled", expected: "boolean", actual: typeName(config.enabled) });
+    }
+    if (config.pruning !== undefined && typeof config.pruning !== "boolean") {
+        errors.push({ key: "pruning", expected: "boolean", actual: typeName(config.pruning) });
     }
     if (config.debug !== undefined && typeof config.debug !== "boolean") {
         errors.push({ key: "debug", expected: "boolean", actual: typeName(config.debug) });
@@ -155,6 +159,7 @@ function showConfigValidationWarnings(configPath, configData, isProject) {
 }
 const defaultConfig = {
     enabled: true,
+    pruning: true,
     debug: false,
     commands: {
         enabled: true,
@@ -288,6 +293,7 @@ function mergeAutoCompression(base, override) {
 function mergeConfigLayer(config, data) {
     return {
         enabled: typeof data.enabled === "boolean" ? data.enabled : config.enabled,
+        pruning: typeof data.pruning === "boolean" ? data.pruning : config.pruning,
         debug: typeof data.debug === "boolean" ? data.debug : config.debug,
         dailyLog: typeof data.dailyLog === "boolean" ? data.dailyLog : config.dailyLog,
         commands: mergeCommands(config.commands, data.commands),

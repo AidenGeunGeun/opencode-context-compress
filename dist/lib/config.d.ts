@@ -17,6 +17,7 @@ interface AutoCompression {
 }
 export interface PluginConfig {
     enabled: boolean;
+    pruning: boolean;
     debug: boolean;
     /** Daily activity log, kept for 30 days. Follows `debug` when left unset. */
     dailyLog?: boolean;

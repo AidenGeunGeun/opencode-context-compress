@@ -44,6 +44,7 @@ function isOneOf(values, value) {
 var VALID_CONFIG_KEYS = new Set([
   "$schema",
   "enabled",
+  "pruning",
   "debug",
   "dailyLog",
   "autoCompression",
@@ -76,6 +77,9 @@ function validateConfigTypes(config) {
   const errors = [];
   if (config.enabled !== undefined && typeof config.enabled !== "boolean") {
     errors.push({ key: "enabled", expected: "boolean", actual: typeName(config.enabled) });
+  }
+  if (config.pruning !== undefined && typeof config.pruning !== "boolean") {
+    errors.push({ key: "pruning", expected: "boolean", actual: typeName(config.pruning) });
   }
   if (config.debug !== undefined && typeof config.debug !== "boolean") {
     errors.push({ key: "debug", expected: "boolean", actual: typeName(config.debug) });
@@ -176,6 +180,7 @@ ${messages.join(`
 }
 var defaultConfig = {
   enabled: true,
+  pruning: true,
   debug: false,
   commands: {
     enabled: true
@@ -296,6 +301,7 @@ function mergeAutoCompression(base, override) {
 function mergeConfigLayer(config, data) {
   return {
     enabled: typeof data.enabled === "boolean" ? data.enabled : config.enabled,
+    pruning: typeof data.pruning === "boolean" ? data.pruning : config.pruning,
     debug: typeof data.debug === "boolean" ? data.debug : config.debug,
     dailyLog: typeof data.dailyLog === "boolean" ? data.dailyLog : config.dailyLog,
     commands: mergeCommands(config.commands, data.commands),
@@ -2958,7 +2964,6 @@ async function setup(context) {
   const applyCompression = async (event, kind) => {
     const anthropic = isAnthropic(event.model.providerID);
     const pending = kind === "generate" ? undefined : hints[kind === "context" ? "primary" : kind];
-    const anchored = pending !== undefined && anthropic;
     if (pending) {
       refreshConfig(config, configContext);
       pending.delete(event.sessionID);
@@ -2997,8 +3002,9 @@ async function setup(context) {
       if (anthropic)
         state.anthropicStubIds ??= new Set(state.compressed.toolIds);
       const stubs = anthropic ? state.anthropicStubIds : undefined;
+      const anchored = pending !== undefined && anthropic && (config.pruning || state.compressed.toolIds.size > 0);
       const before = anchored ? pruneFrontier(messages, state) : undefined;
-      if (kind === "context")
+      if (kind === "context" && config.pruning)
         await pruneStaleToolOutputs(messages, state, logger, anchored);
       const after = anchored ? pruneFrontier(messages, state) : undefined;
       transformed = transformV2Messages(messages, stubs ? { ...state, compressed: { ...state.compressed, toolIds: stubs } } : state, event.messages);
@@ -3129,13 +3135,13 @@ async function ownsSession(context, sessionID, event) {
 }
 
 // index.ts
-var context_compress_default = Plugin.define({
+var opencode_context_compress_default = Plugin.define({
   id: "opencode-context-compress",
   setup
 });
 export {
-  context_compress_default as default
+  opencode_context_compress_default as default
 };
 
-//# debugId=3C4745B9C252711664756E2164756E21
+//# debugId=7FC2D098D0332E9D64756E2164756E21
 //# sourceMappingURL=index.js.map

@@ -59,7 +59,8 @@ them byte for byte until the session's next fold, when `reconcileSessionLifecycl
 not change that rendering; delete it once no live session holds a block. Durable state also stays
 compatible with the legacy `dcp` migration directory; ignore retired fields.
 
-Background pruning (`lib/messages/prune.ts`) is programmatic and never prompts the agent. Its marks
+`pruning: false` stops new marks without undoing earlier stubs or Anthropic clears. Existing marks
+must still render because changing the prefix can invalidate later reasoning. Pruning marks
 live in `compressed.toolIds` and only grow, so request bytes change only at a pruning event. On
 Anthropic it sends the prune frontier to the next primary request in the `x-opencode-cache-anchors`
 header, which the `anthropic-auth` plugin turns into a cache marker before signing. The prune rule
@@ -79,8 +80,9 @@ OpenAI has no such marker. On the ChatGPT token-sharing route, a cache entry exi
 end of an earlier request, and the API rejects `prompt_cache_breakpoint` and `prompt_cache_options`
 with "not supported on this model" (gpt-5.6-sol through gpt-6.1, measured 2026-11-02). After an
 OpenAI prune the cache resumes at an earlier request's end, usually the previous prune's resume point,
-so the rule prices the rewrite as the whole conversation. Client-side stubs cost OpenAI no reasoning: token deltas
-show the encrypted reasoning of earlier steps carried through prunes and user turns (gpt-6.x, 2026-11-03).
+so the rule prices the rewrite as the whole conversation. On GPT-6.3 Astra, changing one tool result to
+the stub caused `input_transformations` to report `removed: prefix_mismatch` for the next reasoning
+item; an unchanged replay reported no removals (2026-12-21). Token counts cannot detect this.
 
 After a fold the summary is the only message the agent sees, so the plugin appends `FOLD_NOTE` to it
 to say how to resume. The compress tool description goes out with every request, so changing it

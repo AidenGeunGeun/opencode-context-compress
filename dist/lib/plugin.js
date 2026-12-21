@@ -87,7 +87,6 @@ export async function setup(context) {
         // after an edit fall back to an earlier point, often the end of the system prompt.
         const anthropic = isAnthropic(event.model.providerID);
         const pending = kind === "generate" ? undefined : hints[kind === "context" ? "primary" : kind];
-        const anchored = pending !== undefined && anthropic;
         if (pending) {
             // Settings apply without a restart: every request re-reads a changed config file first.
             refreshConfig(config, configContext);
@@ -129,10 +128,14 @@ export async function setup(context) {
             if (anthropic)
                 state.anthropicStubIds ??= new Set(state.compressed.toolIds);
             const stubs = anthropic ? state.anthropicStubIds : undefined;
+            // Keep replaying prior clears: dropping their hint would restore old tool results.
+            const anchored = pending !== undefined &&
+                anthropic &&
+                (config.pruning || state.compressed.toolIds.size > 0);
             // A prune moves the frontier, so the request anchors both: it resumes the cache at the old
             // frontier and writes the new one for the next prune.
             const before = anchored ? pruneFrontier(messages, state) : undefined;
-            if (kind === "context")
+            if (kind === "context" && config.pruning)
                 await pruneStaleToolOutputs(messages, state, logger, anchored);
             const after = anchored ? pruneFrontier(messages, state) : undefined;
             transformed = transformV2Messages(messages, stubs ? { ...state, compressed: { ...state.compressed, toolIds: stubs } } : state, event.messages);

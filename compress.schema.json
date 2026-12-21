@@ -15,6 +15,11 @@
             "default": true,
             "description": "Enable or disable the context compression plugin"
         },
+        "pruning": {
+            "type": "boolean",
+            "default": true,
+            "description": "Prune stale tool results in the background. Turning this off preserves earlier pruning and leaves folds unchanged."
+        },
         "debug": {
             "type": "boolean",
             "default": false,

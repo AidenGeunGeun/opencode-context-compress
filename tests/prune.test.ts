@@ -1,6 +1,7 @@
 import { after, describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { rm } from "node:fs/promises"
+import { mkdir, rm, writeFile } from "node:fs/promises"
+import { join } from "node:path"
 
 import type { WithParts } from "../lib/state/types.ts"
 import {
@@ -119,6 +120,25 @@ const requestWithResults = (messages: WithParts[]) =>
     ])
 
 describe("background pruning", () => {
+    it("stops new pruning without restoring previously pruned results", async () => {
+        const directory = join(root, "switch")
+        const messages = transcript(
+            Array.from({ length: 11 }, () => ["shell", "ok"]),
+            61,
+        )
+        const context = await startContextHook(setup, directory, { context: async () => messages })
+        const first = requestWithResults(messages)
+        await context("switch", first)
+        assert.match(JSON.stringify(first[2]), /Output pruned/)
+
+        await mkdir(join(directory, ".opencode"), { recursive: true })
+        await writeFile(join(directory, ".opencode", "compress.jsonc"), '{"pruning":false}')
+        messages.push(step("next", "shell", "ok", NOW - 61 * MINUTE))
+        const next = requestWithResults(messages)
+        await context("switch", next)
+        assert.deepEqual(next.slice(0, first.length), first)
+    })
+
     it("prunes every aged output in one batch and keeps recent and protected calls", async () => {
         const outputs: Array<[string, string]> = [
             ["read", "r".repeat(20_000)],

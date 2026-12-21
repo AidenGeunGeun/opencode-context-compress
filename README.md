@@ -14,7 +14,7 @@ has to stop and summarize, and what it keeps stays exact:
    whole conversation with it right after the step, without a model request, and loads the
    project's instructions fresh. An ignored request repeats every further 100,000 tokens.
 
-Pruning keeps the provider's prompt cache warm. Request bytes change only when a prune fires, and
+Pruning trades prompt cache reuse for a smaller context. Request bytes change only when a prune fires, and
 prunes are batched: one fires once re-reading the stale outputs from the cache, at the model's listed
 cache read price, has cost two thirds of the cache rewrite the prune causes. That rewrite covers the
 whole conversation after the system prompt, except on Anthropic models, where `anthropic-auth` places a cache marker before the oldest
@@ -57,13 +57,15 @@ checkout's absolute `dist` path.
 
 ## Configure
 
-Pruning runs on every model while the plugin is enabled. Automatic fold requests are on by default
-and follow `autoCompression`. Optional settings live in `compress.jsonc` under the OpenCode
-config directory or in a project's `.opencode` directory:
+Set `pruning` to `false` to stop new background pruning on all models without restoring earlier
+results or changing automatic and manual folds. Pruning defaults to `true`. For GPT-6.2 and later,
+turn it off: [editing an earlier tool result invalidates later reasoning](https://developers.openai.com/api/docs/guides/keep-prefix-unchanged).
+Configure `compress.jsonc` in the OpenCode config directory or a project's `.opencode` directory:
 
 ```jsonc
 {
   "$schema": "https://unpkg.com/@skybluejacket/opencode-context-compress@1/compress.schema.json",
+  "pruning": false,
   "autoCompression": {
     "enabled": true,
     "contextWindowRatio": 0.9,
@@ -85,7 +87,7 @@ Edits to `compress.jsonc` apply from the next request or `/compress` command, wi
   automatic fold request is sent: agy keeps that conversation and compacts it itself. There, `on`, `off`, `status`
   and `threshold` only say so.
 - `/compress off` stops automatic fold requests for this session, and `/compress on` resumes them; `/compress status`
-  shows which applies. Pruning and `/compress manage` keep working. Without folds the session grows until it reaches
+  shows which applies. This leaves `pruning` and `/compress manage` unchanged. Without folds the session grows until it reaches
   the model's context limit, since native auto-compaction is off.
 - `/compress threshold [N|reset]` shows or sets this session's `tokenThreshold`, a whole token count; `reset`
   returns to the configured one. The context window share still applies.
