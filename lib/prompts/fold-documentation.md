@@ -1,1 +1,2 @@
-2. Update the project's documentation with the `librarian` and `librarian-audit` skills. Documentation is the long-lived memory; decisions, verified findings, and open questions that exist only in this conversation are lost unless it holds them. Skip this if it is current, the user asked for no edits, or you cannot write.
+2. Use `librarian` to update the project's documentation with decisions, verified findings and open questions the next session will need.
+   Skip this if the docs are current, the user asked for no edits, or you cannot write.

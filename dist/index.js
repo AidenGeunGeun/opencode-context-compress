@@ -386,7 +386,8 @@ Using global/default values`);
 import { createHash } from "crypto";
 
 // lib/prompts/_codegen/fold-documentation.generated.ts
-var FOLD_DOCUMENTATION = `2. Update the project's documentation with the \`librarian\` and \`librarian-audit\` skills. Documentation is the long-lived memory; decisions, verified findings, and open questions that exist only in this conversation are lost unless it holds them. Skip this if it is current, the user asked for no edits, or you cannot write.
+var FOLD_DOCUMENTATION = `2. Use \`librarian\` to update the project's documentation with decisions, verified findings and open questions the next session will need.
+   Skip this if the docs are current, the user asked for no edits, or you cannot write.
 `;
 
 // lib/prompts/_codegen/agy-compact.generated.ts
@@ -3187,5 +3188,5 @@ export {
   opencode_context_compress_default as default
 };
 
-//# debugId=67B73C5375D6805E64756E2164756E21
+//# debugId=02B35E6E4A756B5064756E2164756E21
 //# sourceMappingURL=index.js.map
