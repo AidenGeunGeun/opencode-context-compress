@@ -23,13 +23,7 @@ const root = await isolateHostDirs()
 await mkdir(join(root, "config", "opencode"), { recursive: true })
 await writeFile(
     join(root, "config", "opencode", "compress.jsonc"),
-    JSON.stringify({
-        autoCompression: {
-            tokenThreshold: 1_000,
-            providerTokenThresholds: { capped: 600 },
-            contextWindowRatio: 0.5,
-        },
-    }),
+    JSON.stringify({ autoCompression: { tokenThreshold: 1_000, contextWindowRatio: 0.5 } }),
 )
 const { setup } = await import("../lib/plugin.ts")
 const { createSessionState } = await import("../lib/state/state.ts")
@@ -109,15 +103,11 @@ async function start(
         prompts,
         notices,
         compactions,
-        context: async (
-            sessionID: string,
-            messages: ModelHookInput["messages"],
-            model = { providerID: "openai", id: "gpt-test" },
-        ) => {
+        context: async (sessionID: string, messages: ModelHookInput["messages"]) => {
             await context({
                 sessionID,
                 agent: "build",
-                model,
+                model: { providerID: "openai", id: "gpt-test" },
                 system: [],
                 messages,
                 tools: {},
@@ -272,45 +262,6 @@ describe("fold request", () => {
             1,
             "50% of a 1,000-token window is 500, below the 1,000 absolute limit",
         )
-    })
-
-    it("uses the threshold of the provider the session is on, also after a model switch", async () => {
-        const plugin = await start(
-            {
-                context: async () => [
-                    { id: "question", type: "user", time: { created: 1 }, text: "Continue" },
-                ],
-            },
-            {
-                list: async () => ({
-                    data: ["capped", "anthropic"].map((providerID) => ({
-                        id: "test",
-                        providerID,
-                        limit: { context: 1_000_000 },
-                        cost: [],
-                    })),
-                }),
-            },
-        )
-        const requestsAfter = async (providerID: string, input: number) => {
-            await plugin.context(
-                "provider",
-                [{ id: "question", role: "user", content: [{ type: "text", text: "Continue" }] }],
-                { providerID, id: "test" },
-            )
-            await plugin.send({
-                type: "session.step.ended",
-                data: {
-                    sessionID: "provider",
-                    assistantMessageID: `${providerID}-${input}`,
-                    tokens: { input },
-                },
-            })
-            return plugin.prompts.length
-        }
-        assert.equal(await requestsAfter("anthropic", 700), 0)
-        assert.equal(await requestsAfter("capped", 599), 0)
-        assert.equal(await requestsAfter("capped", 600), 1)
     })
 
     it("is sent at the threshold and again at each further 100k tokens or after the context shrank", async () => {

@@ -106,13 +106,7 @@ export function createFoldRequestHandler(
 
 /** Where the first fold request goes out: the token limit or the context window share, whichever is lower. */
 export function foldThreshold(config: PluginConfig, state: SessionState) {
-    const provider = state.modelContext?.providerId
-    const providerThreshold =
-        provider === undefined
-            ? undefined
-            : config.autoCompression.providerTokenThresholds[provider]
-    const tokenThreshold =
-        state.tokenThreshold ?? providerThreshold ?? config.autoCompression.tokenThreshold
+    const tokenThreshold = state.tokenThreshold ?? config.autoCompression.tokenThreshold
     const contextLimit = state.modelContext?.contextLimit
     const ratioThreshold = contextLimit
         ? Math.floor(contextLimit * config.autoCompression.contextWindowRatio)
@@ -125,11 +119,9 @@ export function foldThreshold(config: PluginConfig, state: SessionState) {
     return {
         tokens: tokenThreshold,
         basis:
-            state.tokenThreshold !== undefined
-                ? "this session's token limit"
-                : providerThreshold !== undefined
-                  ? `the token limit for ${provider}`
-                  : "the system-wide absolute token limit",
+            state.tokenThreshold === undefined
+                ? "the system-wide absolute token limit"
+                : "this session's token limit",
     }
 }
 

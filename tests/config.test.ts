@@ -93,7 +93,6 @@ describe("getConfig layering", () => {
             enabled: true,
             contextWindowRatio: 0.9,
             tokenThreshold: 300,
-            providerTokenThresholds: {},
         })
     })
 
@@ -109,7 +108,6 @@ describe("getConfig layering", () => {
             enabled: true,
             contextWindowRatio: 0.9,
             tokenThreshold: 432_000,
-            providerTokenThresholds: {},
         })
         const message = warn.mock.calls[0]?.arguments[0]
         assert.match(message, /autoCompression: expected object, got null/)
@@ -120,20 +118,11 @@ describe("getConfig layering", () => {
         const warn = t.mock.method(console, "warn", () => undefined)
         const config = await loadLayers({
             global: {
-                autoCompression: {
-                    contextWindowRatio: 0.5,
-                    tokenThreshold: 1000,
-                    providerTokenThresholds: { openai: 700 },
-                },
+                autoCompression: { contextWindowRatio: 0.5, tokenThreshold: 1000 },
             },
             project: {
                 debug: "yes",
-                autoCompression: {
-                    enabled: "no",
-                    contextWindowRatio: 1.5,
-                    tokenThreshold: 0,
-                    providerTokenThresholds: { openai: "many", anthropic: 900 },
-                },
+                autoCompression: { enabled: "no", contextWindowRatio: 1.5, tokenThreshold: 0 },
             },
         })
         assert.equal(config.debug, false)
@@ -141,7 +130,6 @@ describe("getConfig layering", () => {
             enabled: true,
             contextWindowRatio: 0.5,
             tokenThreshold: 1000,
-            providerTokenThresholds: { openai: 700, anthropic: 900 },
         })
         assert.equal(warn.mock.callCount(), 1)
     })
