@@ -31,10 +31,9 @@ export const PROTECTED_TOOLS = new Set([
 ])
 
 /**
- * Background pruning, invisible to the agent: outputs of tool calls older than the newest
- * PROTECTED_STEPS steps since the last fold become a one-line stub, and failed calls lose their
- * string inputs. Marks are durable and only grow, so request bytes stay identical between events
- * and the provider's prompt cache holds.
+ * Background pruning for Anthropic sessions, invisible to the agent: marks the outputs of tool calls older
+ * than the newest PROTECTED_STEPS steps since the last fold, which Anthropic then clears on its side. Marks are
+ * durable and only grow, so requests stay identical between events and the prompt cache holds.
  *
  * An event prunes every candidate at once, by rent or buy: stale outputs keep being re-read from the
  * cache until those reads reach 1 / REWRITE_TOLERANCE of the cost of the cache rewrite the prune
@@ -43,10 +42,8 @@ export const PROTECTED_TOOLS = new Set([
  * cache read price as a fraction of its input price (0.05 on Opus 5.5 and GPT-6.1), or 0.1 when the host lists
  * none; a cache write costs the input price.
  *
- * A provider can only resume the cache at a marker an earlier request placed. Without one before the
- * first pruned output, the rewrite starts at the end of the system prompt and covers the whole
- * conversation. `anchored` says the request carries a marker just before the prune frontier (see
- * `pruneFrontier`), so the rewrite starts there.
+ * The cache resumes only at a marker an earlier request placed. Requests carry one just before the prune
+ * frontier (see `pruneFrontier`), so the rewrite starts there.
  *
  * When the session's last model request started over CACHE_TTL_MS ago, the cache has expired and the
  * prune is free, so every candidate goes regardless of rent. Nothing wakes an idle session; this
@@ -56,7 +53,6 @@ export async function pruneStaleToolOutputs(
     messages: WithParts[],
     state: SessionState,
     logger: Logger,
-    anchored: boolean,
 ): Promise<void> {
     // A management turn is about to fold the tail, which rewrites it anyway.
     if (findActiveManagementTurn(state, messages)) return
@@ -72,14 +68,9 @@ export async function pruneStaleToolOutputs(
     if (candidates.length === 0) return
 
     const prunedChars = candidates.reduce((total, { part }) => total + prunableChars(part), 0)
-    const suffixChars = anchored
-        ? tail
-              .slice(candidates[0].index)
-              .reduce((total, message) => total + messageChars(message, state), 0)
-        : state.compressSummaries.reduce((total, block) => total + block.summary.length, 0) +
-          messages
-              .filter((message) => !isMessageCompacted(state, message))
-              .reduce((total, message) => total + messageChars(message, state), 0)
+    const suffixChars = tail
+        .slice(candidates[0].index)
+        .reduce((total, message) => total + messageChars(message, state), 0)
     const stepsAfter: number[] = []
     tail.reduceRight((after, message, index) => {
         stepsAfter[index] = after
@@ -122,7 +113,6 @@ export async function pruneStaleToolOutputs(
         prunedChars,
         suffixChars,
         rent,
-        anchored,
         cold,
     })
 }

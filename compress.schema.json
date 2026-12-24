@@ -18,7 +18,7 @@
         "pruning": {
             "type": "boolean",
             "default": true,
-            "description": "Prune stale tool results in the background. Turning this off preserves earlier pruning and leaves folds unchanged."
+            "description": "Clear stale tool results in the background on Anthropic models. Other providers are never pruned. Turning this off preserves earlier pruning and leaves folds unchanged."
         },
         "debug": {
             "type": "boolean",

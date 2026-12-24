@@ -120,23 +120,17 @@ const requestWithResults = (messages: WithParts[]) =>
     ])
 
 describe("background pruning", () => {
-    it("stops new pruning without restoring previously pruned results", async () => {
-        const directory = join(root, "switch")
+    it("never prunes on a provider that binds reasoning to unchanged tool results", async () => {
         const messages = transcript(
-            Array.from({ length: 11 }, () => ["shell", "ok"]),
+            Array.from({ length: 14 }, () => ["shell", "x".repeat(20_000)]),
             61,
         )
-        const context = await startContextHook(setup, directory, { context: async () => messages })
-        const first = requestWithResults(messages)
-        await context("switch", first)
-        assert.match(JSON.stringify(first[2]), /Output pruned/)
-
-        await mkdir(join(directory, ".opencode"), { recursive: true })
-        await writeFile(join(directory, ".opencode", "compress.jsonc"), '{"pruning":false}')
-        messages.push(step("next", "shell", "ok", NOW - 61 * MINUTE))
-        const next = requestWithResults(messages)
-        await context("switch", next)
-        assert.deepEqual(next.slice(0, first.length), first)
+        const context = await startContextHook(setup, root, { context: async () => messages })
+        for (const providerID of ["openai", "openai-ultra", "google-ai-plan"]) {
+            const request = requestWithResults(messages)
+            await context(`unpruned-${providerID}`, request, providerID)
+            assert.deepEqual(request, requestWithResults(messages), providerID)
+        }
     })
 
     it("prunes every aged output in one batch and keeps recent and protected calls", async () => {
@@ -150,7 +144,7 @@ describe("background pruning", () => {
         messages.splice(2, 0, step("failed", "shell", "", NOW - 30 * MINUTE, "error"))
         const state = freshState()
 
-        await pruneStaleToolOutputs(messages, state, logger, false)
+        await pruneStaleToolOutputs(messages, state, logger)
 
         assert.deepEqual(
             new Set(state.compressed.toolIds),
@@ -165,7 +159,7 @@ describe("background pruning", () => {
         ]
         const state = freshState()
 
-        await pruneStaleToolOutputs(transcript(outputs, 0), state, logger, false)
+        await pruneStaleToolOutputs(transcript(outputs, 0), state, logger)
 
         assert.equal(state.compressed.toolIds.size, 0)
     })
@@ -177,7 +171,7 @@ describe("background pruning", () => {
         ]
         const prune = async (idleMinutes: number) => {
             const state = freshState()
-            await pruneStaleToolOutputs(transcript(outputs, idleMinutes), state, logger, false)
+            await pruneStaleToolOutputs(transcript(outputs, idleMinutes), state, logger)
             return state.compressed.toolIds.size
         }
 
@@ -198,7 +192,7 @@ describe("background pruning", () => {
                 contextLimit: 1_000_000,
                 cacheReadRatio,
             }
-            await pruneStaleToolOutputs(transcript(outputs, 0), state, logger, false)
+            await pruneStaleToolOutputs(transcript(outputs, 0), state, logger)
             return state.compressed.toolIds.size
         }
 
@@ -213,12 +207,12 @@ describe("background pruning", () => {
         ]
         const messages = transcript(outputs, 0)
         const state = freshState()
-        await pruneStaleToolOutputs(messages, state, logger, false)
+        await pruneStaleToolOutputs(messages, state, logger)
         const firstMarks = Array.from({ length: 40 }, (_, index) => `call-a${index}`)
         assert.deepEqual(state.compressed.toolIds, new Set(firstMarks))
 
         messages.push(step("next", "shell", "s".repeat(3_000), NOW + MINUTE))
-        await pruneStaleToolOutputs(messages, state, logger, false)
+        await pruneStaleToolOutputs(messages, state, logger)
         assert.deepEqual(state.compressed.toolIds, new Set(firstMarks))
 
         messages.push(
@@ -226,7 +220,7 @@ describe("background pruning", () => {
                 step(`later-${index}`, "read", "r".repeat(20_000), NOW + (index + 2) * MINUTE),
             ),
         )
-        await pruneStaleToolOutputs(messages, state, logger, false)
+        await pruneStaleToolOutputs(messages, state, logger)
         const allMarks = [
             ...Array.from({ length: 50 }, (_, index) => `call-a${index}`),
             "call-next",
@@ -239,7 +233,7 @@ describe("background pruning", () => {
         assert.deepEqual(new Set(reloaded.state.compressed.toolIds), new Set(allMarks))
     })
 
-    it("appends requests without rewriting the already-pruned prefix", async () => {
+    it("keeps earlier prunes as fixed stubs after a switch from Anthropic to another provider", async () => {
         const messages = transcript(
             Array.from({ length: 14 }, (_, index): [string, string] => [
                 "shell",
@@ -249,6 +243,7 @@ describe("background pruning", () => {
         )
         const context = await startContextHook(setup, root, { context: async () => messages })
         const request = () => requestWithResults(messages)
+        await context("prune-prefix", request(), "anthropic")
         const first = request()
         await context("prune-prefix", first)
         assert.deepEqual(first[2], {
@@ -277,21 +272,16 @@ describe("background pruning", () => {
         })
     })
 
-    it("prices the rewrite from the system prompt unless the request anchors the cache", async () => {
-        // A large protected output sits before the stale ones: rewriting it costs far more than
-        // the stale reads so far, unless a cache anchor before the stale outputs keeps it cached.
+    it("leaves the cached part before the first stale output out of the rewrite price", async () => {
+        // Rewriting the large protected output would cost far more than the stale reads so far.
         const outputs: Array<[string, string]> = [
             ["subagent", "s".repeat(300_000)],
             ...Array.from({ length: 3 }, (): [string, string] => ["shell", "x".repeat(3_000)]),
             ...Array.from({ length: 10 }, (): [string, string] => ["shell", "ok"]),
         ]
-        const unanchored = freshState()
-        await pruneStaleToolOutputs(transcript(outputs, 0), unanchored, logger, false)
-        assert.equal(unanchored.compressed.toolIds.size, 0)
-
-        const anchored = freshState()
-        await pruneStaleToolOutputs(transcript(outputs, 0), anchored, logger, true)
-        assert.deepEqual([...anchored.compressed.toolIds], ["call-a1", "call-a2", "call-a3"])
+        const state = freshState()
+        await pruneStaleToolOutputs(transcript(outputs, 0), state, logger)
+        assert.deepEqual([...state.compressed.toolIds], ["call-a1", "call-a2", "call-a3"])
     })
 
     it("prunes Anthropic requests server-side, with both frontiers anchored for the next primary request", async () => {
@@ -303,6 +293,7 @@ describe("background pruning", () => {
             ],
             0,
         )
+        const directory = join(root, "server-side")
         const hooks = new Map<
             string,
             (input: ModelHookInput | ModelRequestHookInput) => Promise<void> | void
@@ -310,12 +301,12 @@ describe("background pruning", () => {
         const registration = { dispose: async () => undefined }
         await setup(
             hostContext({
-                location: { directory: root },
+                location: { directory },
                 command: { transform: async () => registration },
                 tool: { transform: async () => registration },
                 session: {
                     ...fakeSession({ context: async () => messages }),
-                    get: async () => sessionInfo({ location: { directory: root } }),
+                    get: async () => sessionInfo({ location: { directory } }),
                     hook: async (name, callback) => {
                         hooks.set(name, callback)
                         return registration
@@ -377,6 +368,17 @@ describe("background pruning", () => {
         assert.deepEqual(appended.slice(0, first.length), first)
         assert.doesNotMatch(JSON.stringify(appended), /Output pruned to save context/)
 
+        // Turning pruning off keeps what was cleared and clears nothing more.
+        await mkdir(join(directory, ".opencode"), { recursive: true })
+        await writeFile(join(directory, ".opencode", "compress.jsonc"), '{"pruning":false}')
+        messages.push(
+            ...Array.from({ length: 12 }, (_, index) =>
+                step(`off-${index}`, "shell", "x".repeat(20_000), NOW + (index + 2) * MINUTE),
+            ),
+        )
+        assert.deepEqual((await context("anthropic")).slice(0, first.length), first)
+        assert.deepEqual((await request("primary"))[1], clearing)
+
         // Other providers see the stubs and send neither header.
         assert.match(JSON.stringify(await context("openai")), /Output pruned to save context/)
     })
@@ -388,12 +390,12 @@ describe("background pruning", () => {
         )
         const messages = transcript(outputs, 61)
         const control = freshState()
-        await pruneStaleToolOutputs(messages, control, logger, false)
+        await pruneStaleToolOutputs(messages, control, logger)
         assert.deepEqual([...control.compressed.toolIds], ["call-a0", "call-a1"])
         const state = freshState()
         state.managementTurns = [{ triggerMessageId: "user", cleanupVersion: 2 }]
 
-        await pruneStaleToolOutputs(messages, state, logger, false)
+        await pruneStaleToolOutputs(messages, state, logger)
 
         assert.equal(state.compressed.toolIds.size, 0)
     })

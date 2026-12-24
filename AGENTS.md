@@ -59,12 +59,12 @@ them byte for byte until the session's next fold, when `reconcileSessionLifecycl
 not change that rendering; delete it once no live session holds a block. Durable state also stays
 compatible with the legacy `dcp` migration directory; ignore retired fields.
 
-`pruning: false` stops new marks without undoing earlier stubs or Anthropic clears. Existing marks
-must still render because changing the prefix can invalidate later reasoning. Pruning marks
-live in `compressed.toolIds` and only grow, so request bytes change only at a pruning event. On
-Anthropic it sends the prune frontier to the next primary request in the `x-opencode-cache-anchors`
-header, which the `anthropic-auth` plugin turns into a cache marker before signing. The prune rule
-prices Anthropic rewrites from that marker, so it depends on that plugin.
+Only Anthropic requests prune, because only Anthropic can drop old results without a change to the history its
+reasoning is bound to. `pruning: false` stops new marks without undoing earlier ones. Marks live in
+`compressed.toolIds` and only grow. After a switch to another provider they render as stubs, since the full
+results could exceed its context; GPT reasoning from before the Claude part is then dropped once. The prune frontier
+goes to the next primary request in the `x-opencode-cache-anchors` header, which the `anthropic-auth` plugin turns
+into a cache marker before signing. The prune rule prices rewrites from that marker, so it depends on that plugin.
 
 Never change an earlier message in an Anthropic request. Anthropic drops every thinking block after a
 changed message, which cost Opus 5.5 its recent reasoning at every prune (2026-11-02). Anthropic requests
@@ -76,11 +76,7 @@ tools, and `anthropic-auth` turns it into the clearing config before signing. Th
 rules are in `anthropic-auth`'s README, under Thinking and prompt cache. `lib/prefix-watch.ts` logs every primary
 Anthropic request that does not extend the session's previous one to `logs/compress/daily/<day>.prefix.log`.
 
-OpenAI has no such marker. On the ChatGPT token-sharing route, a cache entry exists only at the exact
-end of an earlier request, and the API rejects `prompt_cache_breakpoint` and `prompt_cache_options`
-with "not supported on this model" (gpt-5.6-sol through gpt-6.1, measured 2026-11-02). After an
-OpenAI prune the cache resumes at an earlier request's end, usually the previous prune's resume point,
-so the rule prices the rewrite as the whole conversation. On GPT-6.3 Astra, changing one tool result to
+Never prune an OpenAI request. On GPT-6.3 Astra, changing one tool result to
 the stub caused `input_transformations` to report `removed: prefix_mismatch` for the next reasoning
 item; an unchanged replay reported no removals (2026-12-21). Token counts cannot detect this.
 

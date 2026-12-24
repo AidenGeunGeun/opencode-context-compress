@@ -3,23 +3,22 @@
 Context management for OpenCode 2. It keeps a long session small in two layers, so the agent rarely
 has to stop and summarize, and what it keeps stays exact:
 
-1. **Background pruning.** Before each request, outputs of tool calls older than the newest 10 steps
-   become the stub `[Output pruned to save context.]`. No model call is involved. Edits, patches,
-   writes, and subagent, skill, todo, and question results always stay intact. On Anthropic models
-   the same outputs are cleared server-side instead, through the `anthropic-auth` plugin, because
-   Anthropic drops every thinking block that follows a message changed in the request.
+1. **Background pruning, on Anthropic models only.** Outputs of tool calls older than the newest 10 steps
+   are [cleared by Anthropic](https://platform.claude.com/docs/en/build-with-claude/context-editing) through the
+   `anthropic-auth` plugin. The request itself keeps the full history, so no thinking block is dropped.
+   Edits, patches, writes, and subagent, skill, todo, and question results always stay intact. Other
+   providers have no such clearing, and [editing an earlier tool result invalidates later
+   reasoning](https://developers.openai.com/api/docs/guides/keep-prefix-unchanged), so they are never pruned.
 2. **Folds.** At a token threshold the plugin asks the working agent to finish its step, bring the
    project's documentation up to date, and call `compress` with a summary it writes itself, with no
    hidden summarizer. The plugin hands that summary to OpenCode's compaction, which replaces the
    whole conversation with it right after the step, without a model request, and loads the
    project's instructions fresh. An ignored request repeats every further 100,000 tokens.
 
-Pruning trades prompt cache reuse for a smaller context. Request bytes change only when a prune fires, and
-prunes are batched: one fires once re-reading the stale outputs from the cache, at the model's listed
-cache read price, has cost two thirds of the cache rewrite the prune causes. That rewrite covers the
-whole conversation after the system prompt, except on Anthropic models, where `anthropic-auth` places a cache marker before the oldest
-prunable output so the rewrite starts there. Install `anthropic-auth` alongside this plugin for
-Anthropic models; without it, their prunes have no effect. When a session's next request comes more
+Pruning trades prompt cache reuse for a smaller context. Prunes are batched: one fires once re-reading the
+stale outputs from the cache, at the model's listed cache read price, has cost two thirds of the cache
+rewrite the prune causes. `anthropic-auth` places a cache marker before the oldest prunable output, so the
+rewrite starts there. Without that plugin, prunes have no effect. When a session's next request comes more
 than an hour after its last one, the cache has expired and the rewrite is paid anyway, so that request
 prunes every output older than the newest ten steps. Idle sessions are never woken to do this.
 
@@ -56,15 +55,14 @@ checkout's absolute `dist` path.
 
 ## Configure
 
-Set `pruning` to `false` to stop new background pruning on all models without restoring earlier
-results or changing automatic and manual folds. Pruning defaults to `true`. For GPT-6.2 and later,
-turn it off: [editing an earlier tool result invalidates later reasoning](https://developers.openai.com/api/docs/guides/keep-prefix-unchanged).
+Set `pruning` to `false` to stop new background pruning without restoring earlier results or changing
+automatic and manual folds. It defaults to `true`.
 Configure `compress.jsonc` in the OpenCode config directory or a project's `.opencode` directory:
 
 ```jsonc
 {
   "$schema": "https://unpkg.com/@skybluejacket/opencode-context-compress@1/compress.schema.json",
-  "pruning": false,
+  "pruning": true,
   "autoCompression": {
     "enabled": true,
     "contextWindowRatio": 0.9,

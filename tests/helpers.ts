@@ -198,7 +198,7 @@ export async function startContextHook(
     setup: typeof import("../lib/plugin.ts").setup,
     directory: string,
     session: SessionFake,
-): Promise<(sessionID: string, messages: ModelMessage[]) => Promise<void>> {
+): Promise<(sessionID: string, messages: ModelMessage[], providerID?: string) => Promise<void>> {
     const registration = { dispose: async () => undefined }
     let hook: ((input: ModelHookInput) => Promise<void> | void) | undefined
     await setup(
@@ -220,11 +220,11 @@ export async function startContextHook(
     )
     const context = hook
     if (!context) throw new Error("The plugin did not register a context hook")
-    return async (sessionID, messages) => {
+    return async (sessionID, messages, providerID = "openai") => {
         await context({
             sessionID,
             agent: "build",
-            model: { providerID: "openai", id: "gpt-test" },
+            model: { providerID, id: "test-model" },
             system: [],
             messages,
             tools: {},
