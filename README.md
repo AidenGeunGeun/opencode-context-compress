@@ -68,13 +68,15 @@ Configure `compress.jsonc` in the OpenCode config directory or a project's `.ope
   "autoCompression": {
     "enabled": true,
     "contextWindowRatio": 0.9,
-    "tokenThreshold": 432000
+    "tokenThreshold": 432000,
+    "providerTokenThresholds": { "openai": 320000 }
   }
 }
 ```
 
 The first fold request goes out at the earlier of `contextWindowRatio` of the model's context window
-and `tokenThreshold`. Every setting is described in [compress.schema.json](compress.schema.json).
+and `tokenThreshold`. `providerTokenThresholds` replaces `tokenThreshold` while the session's model comes from that
+provider, so it follows a model switch. Every setting is described in [compress.schema.json](compress.schema.json).
 
 Edits to `compress.jsonc` apply from the next request or `/compress` command, without a server restart.
 `enabled`, `commands.enabled`, a `deny` tool permission and the logging switches still need a restart.
@@ -88,8 +90,8 @@ Edits to `compress.jsonc` apply from the next request or `/compress` command, wi
 - `/compress off` stops automatic fold requests for this session, and `/compress on` resumes them; `/compress status`
   shows which applies. This leaves `pruning` and `/compress manage` unchanged. Without folds the session grows until it reaches
   the model's context limit, since native auto-compaction is off.
-- `/compress threshold [N|reset]` shows or sets this session's `tokenThreshold`, a whole token count; `reset`
-  returns to the configured one. The context window share still applies.
+- `/compress threshold [N|reset]` shows or sets this session's `tokenThreshold` for every provider, a whole token
+  count; `reset` returns to the configured one. The context window share still applies.
 - `/compress context` and `/compress help` post feedback without a model call.
   OpenCode may hold that feedback in the session queue until the next delivery.
 - `compress({ summary })` replaces the whole conversation with the summary after the current step.

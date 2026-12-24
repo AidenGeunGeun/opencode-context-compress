@@ -24,12 +24,15 @@ interface AutoCompression {
     enabled: boolean
     contextWindowRatio: number
     tokenThreshold: number
+    /** Used instead of `tokenThreshold` while the session's model comes from that provider. */
+    providerTokenThresholds: Record<string, number>
 }
 
 const DEFAULT_AUTO_COMPRESSION: AutoCompression = {
     enabled: true,
     contextWindowRatio: 0.9,
     tokenThreshold: 432_000,
+    providerTokenThresholds: {},
 }
 
 function isContextWindowRatio(value: unknown): value is number {
@@ -67,6 +70,7 @@ const VALID_CONFIG_KEYS = new Set([
     "autoCompression.enabled",
     "autoCompression.contextWindowRatio",
     "autoCompression.tokenThreshold",
+    "autoCompression.providerTokenThresholds",
     "commands",
     "commands.enabled",
     "tools",
@@ -79,7 +83,8 @@ function getConfigKeyPaths(obj: Record<string, unknown>, prefix = ""): string[] 
     for (const [key, value] of Object.entries(obj)) {
         const fullKey = prefix ? `${prefix}.${key}` : key
         keys.push(fullKey)
-        if (isRecord(value)) {
+        // Its keys are provider IDs, not settings.
+        if (isRecord(value) && fullKey !== "autoCompression.providerTokenThresholds") {
             keys.push(...getConfigKeyPaths(value, fullKey))
         }
     }
@@ -150,6 +155,17 @@ function validateConfigTypes(config: Record<string, unknown>): ValidationError[]
                     key: "autoCompression.tokenThreshold",
                     expected: "positive finite number",
                     actual: JSON.stringify(autoCompression.tokenThreshold),
+                })
+            }
+            const byProvider = autoCompression.providerTokenThresholds
+            if (
+                byProvider !== undefined &&
+                !(isRecord(byProvider) && Object.values(byProvider).every(isTokenThreshold))
+            ) {
+                errors.push({
+                    key: "autoCompression.providerTokenThresholds",
+                    expected: "provider IDs with positive finite numbers",
+                    actual: JSON.stringify(byProvider),
                 })
             }
         }
@@ -378,6 +394,16 @@ function mergeAutoCompression(
         tokenThreshold: isTokenThreshold(override.tokenThreshold)
             ? override.tokenThreshold
             : base.tokenThreshold,
+        providerTokenThresholds: {
+            ...base.providerTokenThresholds,
+            ...(isRecord(override.providerTokenThresholds)
+                ? Object.fromEntries(
+                      Object.entries(override.providerTokenThresholds).filter(
+                          (entry): entry is [string, number] => isTokenThreshold(entry[1]),
+                      ),
+                  )
+                : {}),
+        },
     }
 }
 
