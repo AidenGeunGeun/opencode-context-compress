@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { isRecord } from "./shared-utils.js";
 // More sessions than run at once, so an active session keeps its baseline; each holds one request body.
@@ -15,9 +16,9 @@ export function createPrefixWatch(logger, lastCompaction) {
     return async (event, request) => {
         const body = await readBody(request);
         const parts = [
-            JSON.stringify(withoutMarkers(body.tools ?? [])),
-            JSON.stringify(withoutMarkers(withoutBilling(body.system))),
-            ...body.messages.map((message) => JSON.stringify(withoutMarkers(message))),
+            JSON.stringify(comparable(body.tools ?? [])),
+            JSON.stringify(comparable(withoutBilling(body.system))),
+            ...body.messages.map((message) => JSON.stringify(comparable(message))),
         ];
         const fold = lastCompaction(event.sessionID);
         const last = previous.get(event.sessionID);
@@ -57,15 +58,20 @@ async function readBody(request) {
     const text = (request.headers.get("content-encoding") === "gzip" ? gunzipSync(bytes) : bytes).toString("utf8");
     return JSON.parse(text);
 }
-// Cache markers move every request and are not part of the prompt.
-function withoutMarkers(value) {
+// Cache markers move every request and are not part of the prompt. An image or PDF is kept as its size and hash, which
+// still shows that it was there and whether it changed.
+function comparable(value) {
     if (Array.isArray(value))
-        return value.map(withoutMarkers);
+        return value.map(comparable);
     if (!isRecord(value))
         return value;
+    if (value.type === "base64" && typeof value.data === "string") {
+        const hash = createHash("sha256").update(value.data).digest("hex").slice(0, 12);
+        return { ...value, data: `${value.data.length} characters, sha256 ${hash}` };
+    }
     return Object.fromEntries(Object.entries(value)
         .filter(([key]) => key !== "cache_control")
-        .map(([key, item]) => [key, withoutMarkers(item)]));
+        .map(([key, item]) => [key, comparable(item)]));
 }
 // anthropic-auth's billing block changes every request; Anthropic does not count it as part of the prompt.
 function withoutBilling(system) {

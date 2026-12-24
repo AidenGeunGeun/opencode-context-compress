@@ -2648,6 +2648,7 @@ function outputChars(output) {
 }
 
 // lib/prefix-watch.ts
+import { createHash as createHash3 } from "crypto";
 import { gunzipSync } from "zlib";
 var SESSIONS = 8;
 var SHOWN = 3;
@@ -2656,9 +2657,9 @@ function createPrefixWatch(logger, lastCompaction) {
   return async (event, request) => {
     const body = await readBody(request);
     const parts = [
-      JSON.stringify(withoutMarkers(body.tools ?? [])),
-      JSON.stringify(withoutMarkers(withoutBilling(body.system))),
-      ...body.messages.map((message) => JSON.stringify(withoutMarkers(message)))
+      JSON.stringify(comparable(body.tools ?? [])),
+      JSON.stringify(comparable(withoutBilling(body.system))),
+      ...body.messages.map((message) => JSON.stringify(comparable(message)))
     ];
     const fold = lastCompaction(event.sessionID);
     const last = previous.get(event.sessionID);
@@ -2696,12 +2697,16 @@ async function readBody(request) {
   const text = (request.headers.get("content-encoding") === "gzip" ? gunzipSync(bytes) : bytes).toString("utf8");
   return JSON.parse(text);
 }
-function withoutMarkers(value) {
+function comparable(value) {
   if (Array.isArray(value))
-    return value.map(withoutMarkers);
+    return value.map(comparable);
   if (!isRecord(value))
     return value;
-  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "cache_control").map(([key, item]) => [key, withoutMarkers(item)]));
+  if (value.type === "base64" && typeof value.data === "string") {
+    const hash = createHash3("sha256").update(value.data).digest("hex").slice(0, 12);
+    return { ...value, data: `${value.data.length} characters, sha256 ${hash}` };
+  }
+  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "cache_control").map(([key, item]) => [key, comparable(item)]));
 }
 function withoutBilling(system) {
   if (!Array.isArray(system))
@@ -3175,13 +3180,13 @@ async function ownsSession(context, sessionID, event) {
 }
 
 // index.ts
-var opencode_context_compress_default = Plugin.define({
+var compress_log_default = Plugin.define({
   id: "opencode-context-compress",
   setup
 });
 export {
-  opencode_context_compress_default as default
+  compress_log_default as default
 };
 
-//# debugId=0EFE52F8256CCE4764756E2164756E21
+//# debugId=272C1977D5FFC64B64756E2164756E21
 //# sourceMappingURL=index.js.map
