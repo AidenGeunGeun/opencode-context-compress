@@ -2563,7 +2563,7 @@ var PROTECTED_TOOLS = new Set([
   "create_goal",
   "update_goal"
 ]);
-async function pruneStaleToolOutputs(messages, state, logger, anchored) {
+async function pruneStaleToolOutputs(messages, state, logger) {
   if (findActiveManagementTurn(state, messages))
     return;
   const read = state.modelContext?.cacheReadRatio ?? 0.1;
@@ -2573,7 +2573,7 @@ async function pruneStaleToolOutputs(messages, state, logger, anchored) {
   if (candidates.length === 0)
     return;
   const prunedChars = candidates.reduce((total, { part }) => total + prunableChars(part), 0);
-  const suffixChars = anchored ? tail.slice(candidates[0].index).reduce((total, message) => total + messageChars(message, state), 0) : state.compressSummaries.reduce((total, block) => total + block.summary.length, 0) + messages.filter((message) => !isMessageCompacted(state, message)).reduce((total, message) => total + messageChars(message, state), 0);
+  const suffixChars = tail.slice(candidates[0].index).reduce((total, message) => total + messageChars(message, state), 0);
   const stepsAfter = [];
   tail.reduceRight((after, message, index) => {
     stepsAfter[index] = after;
@@ -2608,7 +2608,6 @@ async function pruneStaleToolOutputs(messages, state, logger, anchored) {
     prunedChars,
     suffixChars,
     rent,
-    anchored,
     cold
   });
 }
@@ -3005,7 +3004,6 @@ async function setup(context) {
     compaction: new Map
   };
   const prunedFrontiers = new Map;
-  const sentFrontiers = new Map;
   const applyCompression = async (event, kind) => {
     const anthropic = isAnthropic(event.model.providerID);
     const pending = kind === "generate" ? undefined : hints[kind === "context" ? "primary" : kind];
@@ -3049,16 +3047,13 @@ async function setup(context) {
       const stubs = anthropic ? state.anthropicStubIds : undefined;
       const anchored = pending !== undefined && anthropic && (config.pruning || state.compressed.toolIds.size > 0);
       const before = anchored ? pruneFrontier(messages, state) : undefined;
-      if (kind === "context" && config.pruning)
-        await pruneStaleToolOutputs(messages, state, logger, anchored);
+      if (kind === "context" && anthropic && config.pruning)
+        await pruneStaleToolOutputs(messages, state, logger);
       const after = anchored ? pruneFrontier(messages, state) : undefined;
       transformed = transformV2Messages(messages, stubs ? { ...state, compressed: { ...state.compressed, toolIds: stubs } } : state, event.messages);
       event.messages.splice(0, event.messages.length, ...transformed);
-      const previous = sentFrontiers.get(event.sessionID) ?? before;
-      if (anchored && kind === "context" && previous !== undefined && previous !== after)
-        prunedFrontiers.set(event.sessionID, previous);
-      if (anchored && kind === "context" && after !== undefined)
-        sentFrontiers.set(event.sessionID, after);
+      if (kind === "context" && before !== undefined && before !== after)
+        prunedFrontiers.set(event.sessionID, before);
       const ids = [...new Set([prunedFrontiers.get(event.sessionID), after])].filter((id) => id !== undefined);
       if (anchored)
         pending.set(event.sessionID, {
@@ -3188,5 +3183,5 @@ export {
   opencode_context_compress_default as default
 };
 
-//# debugId=02B35E6E4A756B5064756E2164756E21
+//# debugId=0EFE52F8256CCE4764756E2164756E21
 //# sourceMappingURL=index.js.map

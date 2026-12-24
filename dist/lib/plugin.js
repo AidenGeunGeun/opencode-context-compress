@@ -77,14 +77,11 @@ export async function setup(context) {
     // The frontier before each session's latest prune. It stays anchored until the next prune, so a retry of
     // a prune request that never reached the provider still resumes the cache there.
     const prunedFrontiers = new Map();
-    // The frontier each session's latest Anthropic request anchored and cleared before. A prune on another
-    // provider moves the frontier too, so the next Anthropic request resumes the cache here.
-    const sentFrontiers = new Map();
     // A compaction request summarizes the same conversation, so it gets the same message list to hit the
     // cache, but no prune: the conversation is about to be replaced.
     const applyCompression = async (event, kind) => {
-        // Only Anthropic requests carry the anchor. Other providers have no markers; measured OpenAI reads
-        // after an edit fall back to an earlier point, often the end of the system prompt.
+        // Only Anthropic can drop old results without a change to the history its reasoning is bound to, so
+        // only its requests prune. Other providers keep every result until a fold.
         const anthropic = isAnthropic(event.model.providerID);
         const pending = kind === "generate" ? undefined : hints[kind === "context" ? "primary" : kind];
         if (pending) {
@@ -135,16 +132,13 @@ export async function setup(context) {
             // A prune moves the frontier, so the request anchors both: it resumes the cache at the old
             // frontier and writes the new one for the next prune.
             const before = anchored ? pruneFrontier(messages, state) : undefined;
-            if (kind === "context" && config.pruning)
-                await pruneStaleToolOutputs(messages, state, logger, anchored);
+            if (kind === "context" && anthropic && config.pruning)
+                await pruneStaleToolOutputs(messages, state, logger);
             const after = anchored ? pruneFrontier(messages, state) : undefined;
             transformed = transformV2Messages(messages, stubs ? { ...state, compressed: { ...state.compressed, toolIds: stubs } } : state, event.messages);
             event.messages.splice(0, event.messages.length, ...transformed);
-            const previous = sentFrontiers.get(event.sessionID) ?? before;
-            if (anchored && kind === "context" && previous !== undefined && previous !== after)
-                prunedFrontiers.set(event.sessionID, previous);
-            if (anchored && kind === "context" && after !== undefined)
-                sentFrontiers.set(event.sessionID, after);
+            if (kind === "context" && before !== undefined && before !== after)
+                prunedFrontiers.set(event.sessionID, before);
             const ids = [...new Set([prunedFrontiers.get(event.sessionID), after])].filter((id) => id !== undefined);
             if (anchored)
                 pending.set(event.sessionID, {
