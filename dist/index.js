@@ -391,17 +391,8 @@ var FOLD_DOCUMENTATION = `2. Use \`librarian\` to update the project's documenta
 `;
 
 // lib/prompts/_codegen/agy-compact.generated.ts
-var AGY_COMPACT = `/compact Write a detailed English handoff for a colleague who will not see this conversation.
-Prioritize continuity over brevity. Spend the tokens needed. Use sections where useful:
-Intent and direction: preserve the user's broader goal and latest request, what matters to them,
-and how their examples and corrections shaped the work. Quote them where wording matters.
-Decisions and reasoning: separate user choices and limits from assumptions. Explain why this
-path was chosen and why important alternatives were rejected or deferred.
-Working context: preserve verified results and evidence, failures, uncertainties, work in progress,
-and exact numbers, paths, commands and identifiers.
-Continuity: give next steps or waiting state, running jobs, background commands and subagents by ID,
-and when to revisit paused work. Retain still-relevant details from earlier summaries and docs,
-even if not discussed again. Never invent facts or completion. After compacting, reply only: Compacted.
+var AGY_COMPACT = `/compact Quote the user where the wording matters, and keep what they decided apart from your own assumptions.
+Carry over what still matters from earlier summaries. After compacting, reply only: Compacted.
 `;
 // lib/prompts/_codegen/fold-documentation-subagent.generated.ts
 var FOLD_DOCUMENTATION_SUBAGENT = `2. Do not edit documentation: the session that briefed you owns it, unless your brief made it your task. Put decisions, verified findings, and open questions under \`For the parent\` in the summary. Keep your brief's task, boundaries, and completion criteria there too, because the brief disappears with the fold.
@@ -3180,13 +3171,13 @@ async function ownsSession(context, sessionID, event) {
 }
 
 // index.ts
-var compress_log_default = Plugin.define({
+var compress_build_default = Plugin.define({
   id: "opencode-context-compress",
   setup
 });
 export {
-  compress_log_default as default
+  compress_build_default as default
 };
 
-//# debugId=272C1977D5FFC64B64756E2164756E21
+//# debugId=15255A75D95C4F2E64756E2164756E21
 //# sourceMappingURL=index.js.map
