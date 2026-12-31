@@ -3066,7 +3066,7 @@ async function setup(context) {
     if (summary === undefined)
       return applyCompression(event, "compaction");
     event.result = {
-      summary: `${summary}
+      summary: `${summary.replace(FOLD_NOTE, "").trimEnd()}
 
 ${FOLD_NOTE}`,
       metadata: { keepID: undefined }
@@ -3171,13 +3171,13 @@ async function ownsSession(context, sessionID, event) {
 }
 
 // index.ts
-var compress_build_default = Plugin.define({
+var fold_note_default = Plugin.define({
   id: "opencode-context-compress",
   setup
 });
 export {
-  compress_build_default as default
+  fold_note_default as default
 };
 
-//# debugId=15255A75D95C4F2E64756E2164756E21
+//# debugId=D2F801C487CB4DC464756E2164756E21
 //# sourceMappingURL=index.js.map
