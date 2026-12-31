@@ -203,8 +203,9 @@ export async function setup(context: Plugin.Context): Promise<() => Promise<void
             const summary = pending.get(event.sessionID)?.summary
             if (summary === undefined) return applyCompression(event, "compaction")
             // Without `keepID`, core also keeps the newest messages verbatim, which repeat the summary.
+            // The agent often copies the note from the last summary into the new one.
             event.result = {
-                summary: `${summary}\n\n${FOLD_NOTE}`,
+                summary: `${summary.replace(FOLD_NOTE, "").trimEnd()}\n\n${FOLD_NOTE}`,
                 metadata: { keepID: undefined },
             }
             logger.info("Fold applied", { sessionId: event.sessionID })
