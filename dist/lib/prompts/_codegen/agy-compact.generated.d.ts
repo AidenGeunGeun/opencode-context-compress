@@ -1,2 +1,2 @@
-export declare const AGY_COMPACT = "/compact Quote the user where the wording matters, and keep what they decided apart from your own assumptions.\nCarry over what still matters from earlier summaries. After compacting, reply only: Compacted.\n";
+export declare const AGY_COMPACT = "/compact Keep what the user decided apart from your own assumptions.\nCarry over what still matters from earlier summaries. After compacting, reply only: Compacted.\n";
 //# sourceMappingURL=agy-compact.generated.d.ts.map

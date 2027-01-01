@@ -391,7 +391,7 @@ var FOLD_DOCUMENTATION = `2. Use \`librarian\` to update the project's documenta
 `;
 
 // lib/prompts/_codegen/agy-compact.generated.ts
-var AGY_COMPACT = `/compact Quote the user where the wording matters, and keep what they decided apart from your own assumptions.
+var AGY_COMPACT = `/compact Keep what the user decided apart from your own assumptions.
 Carry over what still matters from earlier summaries. After compacting, reply only: Compacted.
 `;
 // lib/prompts/_codegen/fold-documentation-subagent.generated.ts
@@ -423,8 +423,7 @@ Use these headings where they help, with readable paragraphs for distinct topics
 ## Intent and direction
 Give this the most care. Explain what the user is trying to achieve, what a good result looks like
 to them, and how their corrections, examples and priorities shaped the direction. Preserve the
-broader goal alongside the newest request. Quote the user's words where paraphrasing would lose
-a distinction. Mark interpretations as such.
+broader goal alongside the newest request. Mark interpretations as such.
 
 ## Decisions and reasoning
 Explain why the work took this path. Distinguish the user's decisions, limits and permissions
@@ -3171,13 +3170,13 @@ async function ownsSession(context, sessionID, event) {
 }
 
 // index.ts
-var fold_note_default = Plugin.define({
+var compress_build_default = Plugin.define({
   id: "opencode-context-compress",
   setup
 });
 export {
-  fold_note_default as default
+  compress_build_default as default
 };
 
-//# debugId=D2F801C487CB4DC464756E2164756E21
+//# debugId=9711A81074D2C0C464756E2164756E21
 //# sourceMappingURL=index.js.map

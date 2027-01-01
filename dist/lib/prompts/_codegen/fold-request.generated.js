@@ -24,8 +24,7 @@ Use these headings where they help, with readable paragraphs for distinct topics
 ## Intent and direction
 Give this the most care. Explain what the user is trying to achieve, what a good result looks like
 to them, and how their corrections, examples and priorities shaped the direction. Preserve the
-broader goal alongside the newest request. Quote the user's words where paraphrasing would lose
-a distinction. Mark interpretations as such.
+broader goal alongside the newest request. Mark interpretations as such.
 
 ## Decisions and reasoning
 Explain why the work took this path. Distinguish the user's decisions, limits and permissions
